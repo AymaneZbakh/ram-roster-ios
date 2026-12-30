@@ -5,19 +5,23 @@ class AppCase: XCTestCase {
     let app = XCUIApplication()
     let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     static let password = "good \"word' of\\pass&=+"
-    var usual: [String] { ["-rosterURL", "http://localhost:8765/access/rs/crew/roster/v1", "-loginURL", "http://localhost:8766/", "-appearance", "light", "-calm", "YES"] }
+    var usual: [String] { ["-rosterURL", "http://localhost:8765/access/rs/crew/roster/v1", "-loginURL", "http://localhost:8766/", "-calm", "YES"] }
     let madeUpDay = ["-now", "2026-12-14T17:00:00Z", "-metar", "GMMN 141630Z 33012KT CAVOK 17/09 Q1024 NOSIG;LFPG 141630Z 24004KT 3000 BR BKN006 06/05 Q1021"]
 
     override func setUp() { continueAfterFailure = false }
 
     @discardableResult func portal(_ words: String) -> [String: Any] {
         var found: [String: Any] = [:]
-        let done = expectation(description: "portal")
-        URLSession.shared.dataTask(with: URL(string: "http://localhost:8765/control?\(words)")!) { data, _, _ in
-            found = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            done.fulfill()
-        }.resume()
-        wait(for: [done], timeout: 10)
+        // The first call on a test Mac that just started can get lost, so it is made again.
+        for _ in 0..<3 where found.isEmpty {
+            let done = XCTestExpectation(description: "portal")
+            URLSession.shared.dataTask(with: URLRequest(url: URL(string: "http://localhost:8765/control?\(words)")!, timeoutInterval: 20)) { data, _, _ in
+                found = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                done.fulfill()
+            }.resume()
+            _ = XCTWaiter().wait(for: [done], timeout: 25)
+        }
+        XCTAssertFalse(found.isEmpty, "The made-up portal does not answer")
         return found
     }
 
@@ -34,6 +38,27 @@ class AppCase: XCTestCase {
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    /// The colours down the middle of the screen, from top to bottom.
+    func middleOfTheScreen() -> [[UInt8]] {
+        let picture = XCUIScreen.main.screenshot().image.cgImage!, height = picture.height
+        let paper = CGContext(data: nil, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        paper.draw(picture, in: CGRect(x: -picture.width / 2, y: 0, width: picture.width, height: height))
+        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
+        return (0..<height).map { [bytes[$0 * 4], bytes[$0 * 4 + 1], bytes[$0 * 4 + 2]] }
+    }
+
+    /// Light or dark for the whole iPhone. The Mac does it: the switch of XCTest changes nothing on these iPhones.
+    func theme(_ dark: Bool) {
+        portal(dark ? "theme=dark" : "theme=light")
+        sleep(4)
+    }
+
+    /// Whether most of the screen is dark.
+    var isDark: Bool {
+        let line = middleOfTheScreen()
+        return line.filter { $0.allSatisfy { $0 < 90 } }.count > line.count / 2
     }
 
     func signIn(_ password: String) {
@@ -161,7 +186,7 @@ final class UsingTheAppTests: AppCase {
         app.swipeUp()
         sleep(1)
         see("Youssef Alami")
-        see("First officer")
+        see("FO")
         picture("08 duty lower")
         app.swipeDown()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wake up'")).firstMatch.tap()
@@ -206,6 +231,7 @@ final class UsingTheAppTests: AppCase {
         app.tabBars.buttons["Roster"].tap()
         sleep(1)
         picture("15 roster dark")
+        XCTAssertTrue(isDark, "The dark look does not come on")
         pass.tap()
         sleep(2)
         picture("16 duty dark")
@@ -222,11 +248,11 @@ final class UsingTheAppTests: AppCase {
             sleep(2)
         }
         open("Reserve 3")
-        for words in ["On reserve with you", "Omar Idrissi", "Hicham Sefrioui", "First officer", "Sara Kettani"] { see(words) }
+        for words in ["On reserve with you", "Omar Idrissi", "Hicham Sefrioui", "FO", "Sara Kettani"] { see(words) }
         picture("29 reserve")
         close()
         open("Simulator")
-        for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "Captain"] { see(words) }
+        for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "CDB"] { see(words) }
         picture("30 simulator")
     }
 
@@ -244,11 +270,8 @@ final class UsingTheAppTests: AppCase {
 
     /// Looks for the red of the page down the middle of the screen, from this part of its height to the bottom.
     private func redInTheMiddle(from part: Double) -> Bool {
-        let picture = XCUIScreen.main.screenshot().image.cgImage!, height = picture.height
-        let paper = CGContext(data: nil, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        paper.draw(picture, in: CGRect(x: -picture.width / 2, y: 0, width: picture.width, height: height))
-        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
-        return (Int(Double(height) * part)..<height).contains { bytes[$0 * 4] > 160 && bytes[$0 * 4 + 1] < 70 && bytes[$0 * 4 + 2] < 100 }
+        let line = middleOfTheScreen()
+        return line[Int(Double(line.count) * part)...].contains { $0[0] > 160 && $0[1] < 70 && $0[2] < 100 }
     }
 
     /// The red card moves by itself: the plane takes off, then the light and the dots go on.
@@ -267,6 +290,10 @@ final class UsingTheAppTests: AppCase {
             usleep(400_000)
         }
         XCTAssertEqual(Set(looks).count, 5, "The red card stands still")
+        theme(true)
+        picture("27b red card, dark")
+        XCTAssertTrue(isDark, "The app does not follow the dark theme")
+        theme(false)
         pass.tap()
         picture("28 duty opening")
         see("AT 760 to CDG")
@@ -403,7 +430,9 @@ final class LiveWatchTests: AppCase {
 
         XCUIDevice.shared.press(.home)
         sleep(20)
-        XCTAssertEqual(app.state, .runningBackground, "Live watch must keep the closed app awake")
+        XCTAssertTrue(phone.icons["Roster"].firstMatch.isHittable, "The Home Screen is not in front")
+        // Xcode may still call an app that uses the location "in front". Asleep or stopped would be wrong.
+        XCTAssertFalse([.notRunning, .runningBackgroundSuspended].contains(app.state), "Live watch must keep the closed app awake")
         portal("version=changed")
         let start = Date()
         let alert = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2 roster changes'")).firstMatch
@@ -476,6 +505,7 @@ final class PadTests: AppCase {
         sleep(2)
         see("AT 501 to DSS")
         picture("55 iPad upright, dark")
+        XCTAssertTrue(isDark, "The dark look does not come on")
     }
 }
 
@@ -497,6 +527,45 @@ final class WidgetTests: AppCase {
         if phone.buttons["Edit"].exists { return }
         phone.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 2)
         sleep(1)
+    }
+
+    /// Default, Dark, Clear or Tinted; then Light, Dark or Auto for the last two. iOS draws the widgets again, which takes a while.
+    private func homeScreen(_ style: String, _ shade: String? = nil) {
+        editHomeScreen()
+        step(phone.buttons["Edit"], "Edit button for \(style)")
+        step(phone.buttons["Customize"], "Customize")
+        step(phone.buttons[style].firstMatch, style)
+        if let shade {
+            let all = phone.buttons.matching(NSPredicate(format: "label == %@", shade))
+            step(all.element(boundBy: max(0, all.count - 1)), "\(style) \(shade)")
+        }
+        XCUIDevice.shared.press(.home)
+        sleep(20)
+    }
+
+    /// How many points of the wide widget are letters: dark ones on white, or white ones on black and on glass.
+    private func letters(white: Bool) -> Int {
+        let picture = XCUIScreen.main.screenshot().image.cgImage!, width = picture.width, height = picture.height
+        let paper = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        paper.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
+        var found = 0
+        for y in height * 35 / 100 ..< height * 51 / 100 {
+            for x in width / 10 ..< width * 9 / 10 {
+                let one = bytes + (y * width + x) * 4
+                if (0..<3).allSatisfy({ white ? one[$0] > 225 : one[$0] < 60 }) { found += 1 }
+            }
+        }
+        return found
+    }
+
+    /// The picture, once iOS has drawn the widgets. A widget that stays empty is a failure.
+    private func widgets(_ name: String, white: Bool) {
+        let start = Date()
+        while letters(white: white) < 1500, Date().timeIntervalSince(start) < 90 { sleep(3) }
+        sleep(2)
+        picture(name)
+        XCTAssertGreaterThan(letters(white: white), 1500, "\(name): the wide widget is empty")
     }
 
     func testOnTheHomeScreen() {
@@ -526,19 +595,16 @@ final class WidgetTests: AppCase {
         }
         phone.buttons["Done"].firstMatch.tap()
         sleep(2)
-        picture("73 widgets, light")
-        XCUIDevice.shared.appearance = .dark
-        sleep(4)
-        picture("73b widgets, dark")
-        XCUIDevice.shared.appearance = .light
-        sleep(3)
-        editHomeScreen()
-        step(phone.buttons["Edit"], "Edit button again")
-        step(phone.buttons["Customize"], "Customize")
-        step(phone.buttons["Clear"].firstMatch, "Clear")
-        picture("74 widget choosing clear")
-        XCUIDevice.shared.press(.home)
-        sleep(2)
-        picture("75 widget clear")
+        widgets("73 widgets, light", white: false)
+        theme(true)
+        sleep(6)
+        picture("73b widgets, dark theme")
+        homeScreen("Dark")
+        widgets("73c widgets, dark icons", white: true)
+        homeScreen("Clear", "Dark")
+        widgets("74 widgets, clear and dark", white: true)
+        theme(false)
+        homeScreen("Clear", "Light")
+        picture("75 widgets, clear and light")
     }
 }
