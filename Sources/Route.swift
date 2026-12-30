@@ -123,7 +123,7 @@ struct RedLight: View {
                 ZStack {
                     Color.brand
                     RadialGradient(colors: [Color(red: 0.32, green: 0, blue: 0.09).opacity(0.6), .clear], center: UnitPoint(x: 0.5 - across, y: 1.05), startRadius: 0, endRadius: geo.size.width * 0.75)
-                    RadialGradient(colors: [Color(red: 1, green: 0.42, blue: 0.48).opacity(0.3), .clear], center: UnitPoint(x: 0.5 + across, y: down), startRadius: 0, endRadius: geo.size.width * 0.6)
+                    RadialGradient(colors: [Color(red: 1, green: 0.42, blue: 0.48).opacity(0.34), .clear], center: UnitPoint(x: 0.5 + across, y: down), startRadius: 0, endRadius: geo.size.width * 0.6)
                 }
             }
         }

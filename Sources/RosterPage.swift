@@ -136,7 +136,7 @@ struct BoardingPass: View {
                     Text(wait).contentTransition(.numericText()).animation(.snappy, value: wait).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).padding(.horizontal, 12).padding(.vertical, 5).background(.white, in: Capsule())
                 }
                 if let flight = next.flight { route(flight) } else {
-                    Text(duty.title).font(.system(size: 38, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(duty.title).font(.system(size: 38, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.6)
                 }
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 14)
@@ -167,11 +167,11 @@ struct BoardingPass: View {
                 RouteArc(progress: flight.progress(now), small: true).frame(height: 38).padding(.bottom, 4)
                 Text(flight.to).fixedSize()
             }
-            .font(.system(size: 46, weight: .bold)).tracking(-1.5)
+            .font(.system(size: 46, weight: .semibold)).tracking(-1.5)
             HStack(alignment: .firstTextBaseline) {
-                Text("\(Text(times.time(flight.start)).font(.title3.weight(.bold)).foregroundStyle(.white)) \(Airports.city(flight.from))")
+                Text("\(Text(times.time(flight.start)).font(.title3.weight(.semibold)).foregroundStyle(.white)) \(Airports.city(flight.from))")
                 Spacer()
-                Text("\(Airports.city(flight.to)) \(Text(times.time(flight.end)).font(.title3.weight(.bold)).foregroundStyle(.white))")
+                Text("\(Airports.city(flight.to)) \(Text(times.time(flight.end)).font(.title3.weight(.semibold)).foregroundStyle(.white))")
             }
             .font(.subheadline).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -185,21 +185,14 @@ struct BoardingPass: View {
                 ("Back", last == times.day(flight.start) ? times.time(home) : Times.short(last))]
     }
 
-    /// The line where the stub would be torn off, with a notch on each side.
+    /// The line where the stub would be torn off.
     private var tear: some View {
         Path { p in
-            p.move(to: CGPoint(x: 14, y: 1))
+            p.move(to: CGPoint(x: 0, y: 1))
             p.addLine(to: CGPoint(x: 2000, y: 1))
         }
         .stroke(Color.rose, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
-        .frame(height: 2)
-        .overlay {
-            HStack {
-                Circle().fill(Color.base).frame(width: 22, height: 22).offset(x: -11)
-                Spacer()
-                Circle().fill(Color.base).frame(width: 22, height: 22).offset(x: 11)
-            }
-        }
+        .frame(height: 2).clipped().padding(.horizontal, 14)
         .accessibilityHidden(true)
     }
 }
