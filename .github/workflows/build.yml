@@ -87,8 +87,9 @@ jobs:
           codesign -d --entitlements - Payload/RAMRoster.app | grep group.com.zbakh.ramroster
           codesign -d --entitlements - Payload/RAMRoster.app/PlugIns/RosterWidget.appex | grep group.com.zbakh.ramroster
           # The door used by the tests must not exist in the real app.
-          if strings Payload/RAMRoster.app/RAMRoster | grep -E "rosterURL|loginURL|localhost"; then echo "test door left open"; exit 1; fi
-          strings Payload/RAMRoster.app/RAMRoster | grep -q "crewaccess.ram.jepphost.com"
+          strings Payload/RAMRoster.app/RAMRoster > words.txt
+          if grep -E "rosterURL|loginURL|localhost" words.txt; then echo "test door left open"; exit 1; fi
+          grep "crewaccess.ram.jepphost.com" words.txt
           zip -qry RAM-Roster.ipa Payload
           lipo -info Payload/RAMRoster.app/RAMRoster
       - uses: actions/upload-artifact@v4
