@@ -359,7 +359,8 @@ final class UsingTheAppTests: AppCase {
             XCTFail("RAM's page did not open")
         }
         web.textFields.firstMatch.tap()
-        web.textFields.firstMatch.typeText("sami")
+        // Like RAM's own page, this one takes only an email address.
+        web.textFields.firstMatch.typeText("sami@example.com")
         web.secureTextFields.firstMatch.tap()
         web.secureTextFields.firstMatch.typeText(Self.password + "\n")
         notNow()
