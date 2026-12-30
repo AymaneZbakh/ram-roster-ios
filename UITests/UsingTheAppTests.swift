@@ -34,6 +34,8 @@ class AppCase: XCTestCase {
     }
 
     func picture(_ name: String) {
+        // iOS may ask late whether to save the password, over whatever the app shows.
+        if phone.buttons["Not Now"].exists { phone.buttons["Not Now"].tap(); sleep(1) }
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways
@@ -291,6 +293,7 @@ final class UsingTheAppTests: AppCase {
         }
         XCTAssertEqual(Set(looks).count, 5, "The red card stands still")
         theme(true)
+        for _ in 0..<10 where !isDark { sleep(1) }
         picture("27b red card, dark")
         XCTAssertTrue(isDark, "The app does not follow the dark theme")
         theme(false)
@@ -312,9 +315,15 @@ final class UsingTheAppTests: AppCase {
         picture("24 added to the iPhone calendar")
         let calendar = XCUIApplication(bundleIdentifier: "com.apple.mobilecal")
         calendar.launch()
-        for name in ["Continue", "Not Now", "Don’t Allow"] {
-            for place in [calendar, phone] where place.buttons[name].waitForExistence(timeout: 2) { place.buttons[name].tap() }
+        // Its questions come one after the other, and not always at once.
+        for _ in 0..<2 {
+            for name in ["Continue", "Not Now", "Don’t Allow"] {
+                for place in [calendar, phone] where place.buttons[name].waitForExistence(timeout: 2) { place.buttons[name].tap() }
+            }
         }
+        // The flight leaves in a little over two hours. Late in the evening that is tomorrow's page.
+        let leaves = Date().addingTimeInterval(125 * 60)
+        if !Calendar.current.isDateInToday(leaves) { XCUIDevice.shared.system.open(URL(string: "calshow:\(Int(leaves.timeIntervalSinceReferenceDate))")!) }
         sleep(1)
         picture("25 iPhone calendar")
         let entry = calendar.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'AT760'")).firstMatch

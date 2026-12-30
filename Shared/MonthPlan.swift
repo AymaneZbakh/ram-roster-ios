@@ -61,11 +61,16 @@ extension Roster {
                 guard duty.allDay || times.day(duty.start) == day else { return [] }
                 return [(duty, Entry(duty, times))]
             }
-            let shown = duty.steps.filter { ![.report, .debrief].contains($0.kind) }
+            // The report time goes without saying, unless its flight leaves after midnight: then the evening before is not free.
+            let shown = duty.steps.indices.filter { n in
+                let step = duty.steps[n]
+                guard step.kind == .report else { return step.kind != .debrief }
+                return n + 1 < duty.steps.count && times.day(duty.steps[n + 1].start) > times.day(step.start)
+            }.map { duty.steps[$0] }
             let today = shown.filter { times.day($0.start) == day }
             if !today.isEmpty { return today.map { (duty, Entry($0, duty, times)) } }
             // Nothing starts today, but a flight lands or the layover goes on.
-            guard let going = shown.last(where: { times.day($0.start) < day && times.day($0.end) >= day }) else { return [] }
+            guard let going = shown.last(where: { $0.kind != .report && times.day($0.start) < day && times.day($0.end) >= day }) else { return [] }
             var entry = Entry(going, duty, times)
             if going.kind == .flight { (entry.time, entry.length) = ("Lands \(times.time(going.end))", "") }
             return [(duty, entry)]
@@ -145,6 +150,8 @@ extension Entry {
         case .flight:
             self.init(color: .flight, title: "\(step.from) → \(step.to)", note: step.number + (step.passenger ? ", passenger" : ""), time: times.span(step.start, step.end),
                       length: hm(step.block), tag: step.to, route: [step.from, step.to], key: step.key, cancelled: step.cancelled, duty: duty.id)
+        case .report:
+            self.init(color: Entry(duty, times).color, title: step.from.isEmpty ? "Report" : "Report at \(step.from)", time: times.time(step.start), duty: duty.id)
         case .layover:
             self.init(color: .layover, title: "Layover \(step.from)", note: hm(step.minutes), tag: step.from, duty: duty.id)
         case .transport:

@@ -110,6 +110,20 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual((2...6).map { roster.band(on: dec($0), utc).map { "\($0.tag) \($0.starts) \($0.ends)" } }, ["JFK true false", "JFK false false", "JFK false false", "JFK false false", "JFK false true"])
     }
 
+    /// A flight that leaves just after midnight: the evening before has a report time, so it must never read "No duty".
+    func testReportTheEveningBefore() throws {
+        let trip = #"{"type":"trip","activities":[{"type":"briefing","startStation":"CMN","endStation":"CMN","startTime":"2026-12-10T23:10:00Z","endTime":"2026-12-11T00:10:00Z"},{"type":"flight-leg","flightNumber":760,"startStation":"CMN","endStation":"CDG","startTime":"2026-12-11T00:10:00Z","endTime":"2026-12-11T03:15:00Z"}]}"#
+        let roster = try made(trip), evening = roster.entries(on: dec(10), utc)
+        XCTAssertEqual(evening.map { "\($0.entry.title) \($0.entry.time)" }, ["Report at CMN 23:10"])
+        XCTAssertEqual(evening.map(\.entry.duty), [roster.duties[0].id])
+        XCTAssertEqual(evening.map(\.entry.color), [.flight])
+        XCTAssertEqual(roster.rows(december, utc, today: dec(10)).first { $0.days == [dec(10)] }?.entries.map(\.title), ["Report at CMN"])
+        XCTAssertEqual(roster.entries(on: dec(11), utc).map(\.entry.title), ["CMN → CDG"])
+        // One hour further east both are on the 11th, and the report time goes without saying again.
+        XCTAssertEqual(roster.entries(on: dec(10), paris).count, 0)
+        XCTAssertEqual(roster.entries(on: dec(11), paris).map(\.entry.title), ["CMN → CDG"])
+    }
+
     func testTotalsAndTimeZones() throws {
         let roster = try roster()
         XCTAssertEqual(roster.totals(december, utc), Totals(block: 2446, flights: 14, free: 15))
