@@ -26,7 +26,7 @@ CrewAccess offers no message to apps when a roster changes, so the app has to lo
 | Live watch on, app closed with the Home gesture | every 2, 5 or 15 minutes, as chosen (5 at first) |
 | Live watch off | when iOS allows it, often 15 minutes to several hours |
 
-Live watch keeps the app awake with iOS's location mode, the only general one iOS offers for this. The position is never read, saved or sent. iOS shows its location sign meanwhile, and it costs battery, so it is a switch, off at first. If iOS or a restart stops it, a notification says so: a watch that died in silence would be worse than none.
+Live watch keeps the app awake with iOS's location mode, the only general one iOS offers for this. The position is never read, saved or sent. iOS shows its location sign meanwhile, and it costs battery, so it is a switch, off at first. The app offers it once, right after the first sign-in, and says what it is for before iOS asks anything. Settings has the same switch and explanation. If iOS or a restart stops it, a notification says so: a watch that died in silence would be worse than none.
 
 ## Would make it a failure
 

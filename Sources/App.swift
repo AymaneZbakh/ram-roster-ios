@@ -38,7 +38,7 @@ enum Appearance: String, CaseIterable {
 
 /// The pages that open over the others.
 enum Sheet: Identifiable, Hashable {
-    case duty(String), changes, hours, colleagues, link, ram, login
+    case duty(String), changes, hours, colleagues, link, ram, login, watch
     var id: Self { self }
 }
 
@@ -53,6 +53,7 @@ struct RootView: View {
     @AppStorage("liveWatch") private var liveWatch = false
     @AppStorage("liveMinutes") private var liveMinutes = 5
     @AppStorage("faceID") private var faceID = false
+    @AppStorage("watchOffered") private var offered = false
 
     var body: some View {
         Group {
@@ -85,6 +86,12 @@ struct RootView: View {
             }
         }
         .onChange(of: [liveWatch ? liveMinutes : 0, store.login == nil ? 0 : 1]) { watch() }
+        .task(id: store.login != nil && store.roster != nil && !offered) {
+            guard store.login != nil, store.roster != nil, !offered else { return }
+            // The roster first, for a moment. Then the offer, once nothing else is open.
+            repeat { try? await Task.sleep(for: .seconds(1)) } while sheet != nil && !Task.isCancelled
+            if !Task.isCancelled { sheet = .watch }
+        }
         .onChange(of: utc) { Task { await store.spread() } }
         .onOpenURL { _ in
             page = .roster
@@ -118,6 +125,7 @@ struct RootView: View {
                 case .link: LinkPage()
                 case .ram: RamPage()
                 case .login: SignInPage()
+                case .watch: WatchPage()
                 }
             }
             // An open sheet ignores a change back to nil, so Automatic asks for the phone's own setting by name.

@@ -44,9 +44,21 @@ class AppCase: XCTestCase {
         secret.typeText(password + "\n")
     }
 
-    func allowNotifications() {
-        let allow = phone.buttons["Allow"]
-        if allow.waitForExistence(timeout: 12) { allow.tap() }
+    func allow(_ button: String, line: UInt = #line) {
+        let button = phone.buttons[button]
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "iOS did not ask", line: line)
+        button.tap()
+    }
+
+    /// Live watch is offered once, after the first sign-in. iOS asks about notifications after the choice, not before.
+    func answerTheOffer(_ choice: String = "Not now", picture name: String? = nil) {
+        notNow()
+        XCTAssertTrue(app.buttons[choice].waitForExistence(timeout: 30), "Live watch was not offered")
+        see("Jeppesen does not tell apps when a roster changes")
+        sleep(1)
+        if let name { picture(name) }
+        app.buttons[choice].tap()
+        allow("Allow")
     }
 
     /// iOS may offer to save the password.
@@ -68,8 +80,7 @@ final class UsingTheAppTests: AppCase {
         picture("01 sign in refused")
         XCTAssertEqual(portal("mode=ok")["tries"] as? Int, 1)
         signIn(Self.password)
-        allowNotifications()
-        notNow()
+        answerTheOffer(picture: "01b live watch offer")
 
         let pass = app.buttons["boarding pass"]
         XCTAssertTrue(pass.waitForExistence(timeout: 20))
@@ -167,8 +178,7 @@ final class UsingTheAppTests: AppCase {
         app.launchArguments = usual + madeUpDay + ["-fresh", "YES"]
         app.launch()
         signIn(Self.password)
-        allowNotifications()
-        notNow()
+        answerTheOffer()
         XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
 
         // RAM out of reach: closed and opened again, the roster is still there.
@@ -177,6 +187,8 @@ final class UsingTheAppTests: AppCase {
         app.launchArguments = usual + madeUpDay
         app.launch()
         XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
+        sleep(3)
+        XCTAssertFalse(app.buttons["Turn on Live watch"].exists, "Offered once is enough")
         app.buttons["Refresh"].tap()
         see("RAM's site is down")
         XCTAssertTrue(app.buttons["boarding pass"].exists)
@@ -225,6 +237,7 @@ final class UsingTheAppTests: AppCase {
         XCTAssertTrue(web.buttons["OK"].waitForExistence(timeout: 20))
         web.textFields.firstMatch.tap()
         web.textFields.firstMatch.typeText("123\n")
+        answerTheOffer()
         XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 30))
     }
 }
@@ -236,14 +249,18 @@ final class LiveWatchTests: AppCase {
         app.launchArguments = usual + madeUpDay + ["-fresh", "YES"]
         app.launch()
         signIn(Self.password)
-        allowNotifications()
-        notNow()
+        answerTheOffer("Turn on Live watch")
+        allow("Allow While Using App")
         XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Settings"].tap()
-        app.switches["Live watch"].firstMatch.tap()
-        let allow = phone.buttons["Allow While Using App"]
-        XCTAssertTrue(allow.waitForExistence(timeout: 15))
-        allow.tap()
+        see("What Live watch is for")
+        see("Watching")
+        // Off and on again from Settings.
+        let toggle = app.switches["Live watch"].firstMatch
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        XCTAssertTrue(anything("Watching").waitForNonExistence(timeout: 10))
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        see("Watching")
         app.buttons["2 min"].tap()
         see("Watching")
         sleep(1)
@@ -266,8 +283,7 @@ final class LiveWatchTests: AppCase {
         app.launchArguments = usual + ["-fresh", "YES"]
         app.launch()
         signIn(Self.password)
-        allowNotifications()
-        notNow()
+        answerTheOffer()
         XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
         sleep(3)
         XCUIDevice.shared.press(.home)

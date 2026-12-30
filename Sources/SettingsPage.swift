@@ -28,7 +28,7 @@ struct SettingsPage: View {
                 Card {
                     toggle("Tell me when a duty changes", "Added, moved or cancelled", $alerts)
                     Line()
-                    toggle("Live watch", "Looks for changes every few minutes, even when the app is closed. Uses more battery.", $liveWatch)
+                    toggle("Live watch", "Checks every few minutes, even when the app is closed", $liveWatch)
                     if liveWatch {
                         VStack(alignment: .leading, spacing: 10) {
                             GlassSwitch(options: [2, 5, 15], selection: $liveMinutes) { "\($0) min" }.accessibilityLabel("How often")
@@ -42,6 +42,8 @@ struct SettingsPage: View {
                         Button { openSettings() } label: { Setting(title: "Notifications are off", note: "Tap to allow them, or no alert can reach you") { Image(systemName: "chevron.right").foregroundStyle(.tertiary) } }.buttonStyle(.plain)
                     }
                 }
+                Text("What Live watch is for: Jeppesen does not tell apps when a roster changes, so the app has to check. With Live watch, a change reaches you within minutes. Without it, iOS decides when the app may check, and that can be hours later. It uses more battery. iOS asks for location access, because that is how a closed app stays awake, but your position is never read, saved or sent.")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 10)
                 Heading(title: "Times")
                 GlassSwitch(options: [true, false], selection: $utc) { $0 ? "UTC" : "My phone's time" }.accessibilityLabel("Times")
                 Heading(title: "Lock Screen and privacy")
@@ -63,6 +65,15 @@ struct SettingsPage: View {
         }
         .task(id: phase) { allowed = await Alerts.areAllowed() }
         .onChange(of: countdown) { Task { await store.spread() } }
+        .onChange(of: liveWatch) { _, on in
+            // Finding a change is no use if the phone may not say so.
+            guard on else { return }
+            alerts = true
+            Task {
+                _ = await Alerts.ask()
+                allowed = await Alerts.areAllowed()
+            }
+        }
         .sensoryFeedback(trigger: store.watch.running) { _, on in on ? .start : .stop }
         .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { store.signOut() }
@@ -70,10 +81,10 @@ struct SettingsPage: View {
     }
 
     private var watchState: String {
-        if store.watch.denied { return "iOS keeps the app awake only with location access. Your position is never read, saved or sent." }
+        if store.watch.denied { return "Location access is off for this app, so Live watch cannot run." }
         guard store.watch.running else { return "Starting" }
         let last = store.checked.map { "Watching. Last look \(ago($0, from: Now.date)). " } ?? "Watching. "
-        return last + "iOS shows its location sign, but your position is never read. Closing the app from the app switcher stops the watch, and you get a notification."
+        return last + "If you swipe the app away or restart the iPhone, it stops until you open the app again. A notification tells you."
     }
 
     private func toggle(_ title: String, _ note: String, _ value: Binding<Bool>) -> some View {

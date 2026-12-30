@@ -114,7 +114,7 @@ enum Disk {
         Disk.clear()
         WidgetRoster.clear()
         watch.stop()
-        UserDefaults.standard.set(false, forKey: "liveWatch")
+        for choice in ["liveWatch", "watchOffered"] { UserDefaults.standard.set(false, forKey: choice) }
         (login, waiting, roster, checked, problem, changes, flown) = (nil, nil, nil, nil, nil, [], [:])
         portal = Portal()
         Task { await spread() }

@@ -13,6 +13,7 @@ struct RosterPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ProblemCard(times: times, open: open)
+                    WatchCard { open(.watch) }
                     if let roster = store.roster {
                         if month == Month(today) {
                             if let next = roster.next(now) {

@@ -62,7 +62,6 @@ struct SignInPage: View {
             guard store.problem == nil else { password = ""; return }
             // Closes the page when it was opened again for a new password.
             dismiss()
-            _ = await Alerts.ask()
         }
     }
 }
