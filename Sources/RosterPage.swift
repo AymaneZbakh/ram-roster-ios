@@ -31,6 +31,8 @@ struct RosterPage: View {
                 .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
+            // Next to an open duty the shadow of the red card may go past the edge of the list, or else it stops in a straight line.
+            .scrollClipDisabled(side != nil)
             .refreshable { await store.refresh() } }
             .background { PageBack(side: side) }
             .pinnedBar(sky: side != nil) { TopBar(month: $month, times: times) }
