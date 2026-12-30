@@ -292,9 +292,16 @@ struct EntryView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Dot(color: entry.color.dot, hollow: entry.color == .layover).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    title.fontWeight(.medium).strikethrough(entry.cancelled).lineLimit(2)
-                    if !entry.note.isEmpty { Text(entry.note).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                // In a narrow list the flight number goes under the route, so that "CMN → CDG" stays in one piece.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        name.lineLimit(1)
+                        note
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        name.lineLimit(2)
+                        note
+                    }
                 }
                 if !entry.time.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -308,6 +315,12 @@ struct EntryView: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private var name: Text { title.fontWeight(.medium).strikethrough(entry.cancelled) }
+
+    @ViewBuilder private var note: some View {
+        if !entry.note.isEmpty { Text(entry.note).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
     }
 
     private var title: Text {

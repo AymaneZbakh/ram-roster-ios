@@ -17,7 +17,7 @@ struct Columns<Page: View>: View {
         if let side {
             GeometryReader { geo in
                 HStack(spacing: 4) {
-                    page.frame(width: min(460, max(330, geo.size.width * 0.42)))
+                    page.frame(width: min(460, max(372, geo.size.width * 0.46)))
                     Group {
                         if let duty = side.duty { DutyPage(id: duty, times: times, inPane: true).id(duty) } else {
                             Text("Choose a duty to see it here").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.card)
