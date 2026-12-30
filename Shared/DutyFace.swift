@@ -212,7 +212,7 @@ private struct Ring<Middle: View>: View {
             let gap = min(0.2, Double(plane * 0.55 + line) / max(1, around))
             ZStack {
                 Circle().trim(from: min(1, done + gap), to: min(1, 1 - max(0, gap - done))).stroke(Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
-                Circle().trim(from: 0, to: max(0, done - gap)).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)).modifier(Accent())
+                Circle().trim(from: max(0, done + gap - 1), to: max(0, done - gap)).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)).modifier(Accent())
                 Image(systemName: "airplane").font(.system(size: plane, weight: .semibold)).offset(y: -size / 2).rotationEffect(.degrees(360 * done)).modifier(Accent()).accessibilityHidden(true)
                 VStack(spacing: 0) { middle }.padding(.horizontal, size * 0.13)
             }
@@ -232,8 +232,8 @@ struct RouteMark: View {
             let curve = RouteCurve(size: geo.size, dot: curved ? dot : width, plane: curved ? plane : geo.size.height, flat: !curved)
             let room = Double(plane / max(1, geo.size.width))
             ZStack {
-                curve.path.trim(from: 0, to: max(0, place - room * 0.6)).stroke(style: StrokeStyle(lineWidth: width, lineCap: .round))
-                curve.path.trim(from: min(1, place + room * 0.68), to: 1).stroke(style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, curved ? 6.5 : 5]))
+                curve.path.trim(from: 0, to: max(0, place - room * (curved ? 0.65 : 0.8))).stroke(style: StrokeStyle(lineWidth: width, lineCap: .round))
+                curve.path.trim(from: min(1, place + room * (curved ? 0.75 : 0.95)), to: 1).stroke(style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, curved ? 6.5 : 5]))
                 if curved {
                     Circle().frame(width: dot, height: dot).position(curve.point(0))
                     Circle().frame(width: dot, height: dot).position(curve.point(1))

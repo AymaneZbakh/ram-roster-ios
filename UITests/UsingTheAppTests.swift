@@ -503,6 +503,20 @@ final class WidgetTests: AppCase {
         sleep(1)
     }
 
+    /// Default, Dark, Clear or Tinted; then Light, Dark or Auto for the last two. iOS draws the widgets again, which takes a while.
+    private func homeScreen(_ style: String, _ shade: String? = nil) {
+        editHomeScreen()
+        step(phone.buttons["Edit"], "Edit button for \(style)")
+        step(phone.buttons["Customize"], "Customize")
+        step(phone.buttons[style].firstMatch, style)
+        if let shade {
+            let all = phone.buttons.matching(NSPredicate(format: "label == %@", shade))
+            step(all.element(boundBy: max(0, all.count - 1)), "\(style) \(shade)")
+        }
+        XCUIDevice.shared.press(.home)
+        sleep(20)
+    }
+
     func testOnTheHomeScreen() {
         portal("reset")
         portal("version=soon")
@@ -532,17 +546,14 @@ final class WidgetTests: AppCase {
         sleep(2)
         picture("73 widgets, light")
         XCUIDevice.shared.appearance = .dark
-        sleep(4)
-        picture("73b widgets, dark")
+        sleep(10)
+        picture("73b widgets, dark theme")
+        homeScreen("Dark")
+        picture("73c widgets, dark icons")
+        homeScreen("Clear", "Dark")
+        picture("74 widgets, clear and dark")
         XCUIDevice.shared.appearance = .light
-        sleep(3)
-        editHomeScreen()
-        step(phone.buttons["Edit"], "Edit button again")
-        step(phone.buttons["Customize"], "Customize")
-        step(phone.buttons["Clear"].firstMatch, "Clear")
-        picture("74 widget choosing clear")
-        XCUIDevice.shared.press(.home)
-        sleep(2)
-        picture("75 widget clear")
+        homeScreen("Clear", "Light")
+        picture("75 widgets, clear and light")
     }
 }
