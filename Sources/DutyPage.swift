@@ -130,7 +130,7 @@ struct DutyPage: View {
             Card {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(duty.steps.enumerated()), id: \.offset) { n, step in
-                        StepView(step: step, before: n > 0 ? duty.steps[n - 1] : nil, isLast: n == duty.steps.count - 1, times: times, title: duty.title, mark: store.marks[step.key])
+                        StepView(step: step, before: n > 0 ? duty.steps[n - 1] : nil, isLast: n == duty.steps.count - 1, times: times, title: duty.title, color: step.kind == .ground ? Entry(duty, times).color.dot : nil, mark: store.marks[step.key])
                     }
                 }
                 .padding(18)
@@ -207,6 +207,8 @@ struct StepView: View {
     let isLast: Bool
     let times: Times
     let title: String
+    /// The colour of the duty in the planning, for what is not a flight.
+    var color: Color?
     var mark: String?
     @ScaledMetric(relativeTo: .body) private var side = 52
 
@@ -214,7 +216,7 @@ struct StepView: View {
         HStack(alignment: .top, spacing: 12) {
             Text(times.time(step.start)).fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).frame(width: side, alignment: .leading)
             VStack(spacing: 5) {
-                Dot(color: color, hollow: [.layover, .report, .debrief].contains(step.kind)).padding(.top, 7)
+                Dot(color: dot, hollow: [.layover, .report, .debrief].contains(step.kind)).padding(.top, 7)
                 if !isLast { Capsule().fill(Color.primary.opacity(0.13)).frame(width: 2).frame(maxHeight: .infinity) }
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -229,7 +231,8 @@ struct StepView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var color: Color {
+    private var dot: Color {
+        if let color { return color }
         switch step.kind {
         case .flight: .brand
         case .layover: .sea

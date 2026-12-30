@@ -5,7 +5,7 @@ class AppCase: XCTestCase {
     let app = XCUIApplication()
     let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     static let password = "good \"word' of\\pass&=+"
-    var usual: [String] { ["-rosterURL", "http://localhost:8765/access/rs/crew/roster/v1", "-loginURL", "http://localhost:8766/", "-appearance", "light", "-calm", "YES"] }
+    var usual: [String] { ["-rosterURL", "http://localhost:8765/access/rs/crew/roster/v1", "-loginURL", "http://localhost:8766/", "-calm", "YES"] }
     let madeUpDay = ["-now", "2026-12-14T17:00:00Z", "-metar", "GMMN 141630Z 33012KT CAVOK 17/09 Q1024 NOSIG;LFPG 141630Z 24004KT 3000 BR BKN006 06/05 Q1021"]
 
     override func setUp() { continueAfterFailure = false }
@@ -38,6 +38,21 @@ class AppCase: XCTestCase {
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    /// The colours down the middle of the screen, from top to bottom.
+    func middleOfTheScreen() -> [[UInt8]] {
+        let picture = XCUIScreen.main.screenshot().image.cgImage!, height = picture.height
+        let paper = CGContext(data: nil, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        paper.draw(picture, in: CGRect(x: -picture.width / 2, y: 0, width: picture.width, height: height))
+        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
+        return (0..<height).map { [bytes[$0 * 4], bytes[$0 * 4 + 1], bytes[$0 * 4 + 2]] }
+    }
+
+    /// Whether most of the screen is dark.
+    var isDark: Bool {
+        let line = middleOfTheScreen()
+        return line.filter { $0.allSatisfy { $0 < 90 } }.count > line.count / 2
     }
 
     func signIn(_ password: String) {
@@ -210,6 +225,7 @@ final class UsingTheAppTests: AppCase {
         app.tabBars.buttons["Roster"].tap()
         sleep(1)
         picture("15 roster dark")
+        XCTAssertTrue(isDark, "The dark look does not come on")
         pass.tap()
         sleep(2)
         picture("16 duty dark")
@@ -248,11 +264,8 @@ final class UsingTheAppTests: AppCase {
 
     /// Looks for the red of the page down the middle of the screen, from this part of its height to the bottom.
     private func redInTheMiddle(from part: Double) -> Bool {
-        let picture = XCUIScreen.main.screenshot().image.cgImage!, height = picture.height
-        let paper = CGContext(data: nil, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        paper.draw(picture, in: CGRect(x: -picture.width / 2, y: 0, width: picture.width, height: height))
-        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
-        return (Int(Double(height) * part)..<height).contains { bytes[$0 * 4] > 160 && bytes[$0 * 4 + 1] < 70 && bytes[$0 * 4 + 2] < 100 }
+        let line = middleOfTheScreen()
+        return line[Int(Double(line.count) * part)...].contains { $0[0] > 160 && $0[1] < 70 && $0[2] < 100 }
     }
 
     /// The red card moves by itself: the plane takes off, then the light and the dots go on.
@@ -480,6 +493,7 @@ final class PadTests: AppCase {
         sleep(2)
         see("AT 501 to DSS")
         picture("55 iPad upright, dark")
+        XCTAssertTrue(isDark, "The dark look does not come on")
     }
 }
 
