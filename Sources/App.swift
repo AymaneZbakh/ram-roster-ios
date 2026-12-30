@@ -47,6 +47,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .roster
     @State private var sheet: Sheet?
+    /// The duty chosen for the right of an iPad.
+    @State private var chosen: String?
+    @Environment(\.horizontalSizeClass) private var width
     @State private var month: Month?
     @AppStorage("appearance") private var appearance = Appearance.auto
     @AppStorage("utc") private var utc = true
@@ -95,7 +98,7 @@ struct RootView: View {
         .onChange(of: utc) { Task { await store.spread() } }
         .onOpenURL { _ in
             page = .roster
-            sheet = store.roster?.next(Now.date).map { .duty($0.duty.id) }
+            if let next = store.roster?.next(Now.date) { show(.duty(next.duty.id)) }
         }
     }
 
@@ -103,17 +106,29 @@ struct RootView: View {
         if liveWatch, store.login != nil { store.watch.start(every: liveMinutes) } else if store.watch.running || store.watch.denied { store.watch.stop() }
     }
 
+    /// On an iPad with room for it: the chosen duty, or else the next one.
+    private var side: Side? {
+        guard isPad, width == .regular else { return nil }
+        let still = store.roster?.duties.contains { $0.id == chosen } == true
+        return Side(duty: still ? chosen : store.roster?.next(Now.date)?.duty.id)
+    }
+
+    private func show(_ new: Sheet) {
+        if case .duty(let id) = new, side != nil { chosen = id } else { sheet = new }
+    }
+
     private var tabs: some View {
         let times = Times(utc: utc), shown = Binding { month ?? Month(times.day(Now.date)) } set: { month = $0 }
         return TabView(selection: $page) {
-            RosterPage(month: shown, times: times) { sheet = $0 }
+            RosterPage(month: shown, times: times, side: side, open: show)
                 .tabItem { Label("Roster", systemImage: "airplane") }.tag(Page.roster)
-            CalendarPage(month: shown, times: times) { sheet = $0 }
+            CalendarPage(month: shown, times: times, side: side, open: show)
                 .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Page.calendar)
-            SettingsPage { sheet = $0 }
+            SettingsPage(open: show)
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Page.settings)
         }
         .sensoryFeedback(.selection, trigger: page)
+        .sensoryFeedback(.selection, trigger: chosen)
         .sensoryFeedback(.impact(weight: .light), trigger: sheet) { _, new in new != nil }
         .sheet(item: $sheet) { sheet in
             Group {
@@ -140,6 +155,8 @@ struct TopBar: View {
     @Environment(RosterStore.self) private var store
     @Binding var month: Month
     let times: Times
+    @State private var done = false
+    @State private var timer: Task<Void, Never>?
 
     private var range: ClosedRange<Month> {
         let today = times.day(Now.date), first = store.roster?.firstDay(times) ?? today, last = store.roster?.lastDay(times) ?? today
@@ -163,17 +180,24 @@ struct TopBar: View {
             .frame(maxWidth: 360)
             Spacer(minLength: 0)
             Button { Task { await store.refresh() } } label: {
-                Group {
-                    if store.checking { ProgressView() } else { Image(systemName: "arrow.clockwise").font(.title3) }
-                }
-                .frame(width: 46, height: 46).contentShape(Circle())
+                RefreshIcon(busy: store.checking, done: done).frame(width: 21, height: 21).frame(width: 46, height: 46).contentShape(Circle())
             }
             .buttonStyle(.plain)
             .glass(Circle(), interactive: true)
             .accessibilityLabel(store.checking ? "Refreshing" : "Refresh")
+            .accessibilityValue(done ? "Up to date" : "")
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
         .sensoryFeedback(.selection, trigger: month)
+        .onChange(of: store.outcome) { _, new in
+            timer?.cancel()
+            done = new.kind == .same || new.kind == .changed
+            guard done else { return }
+            timer = Task {
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { done = false }
+            }
+        }
     }
 
     private func arrow(_ icon: String, _ label: String, _ step: Int) -> some View {

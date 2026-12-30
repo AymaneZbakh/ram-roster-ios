@@ -15,36 +15,74 @@ import UIKit
 
     struct Event: Hashable {
         var title: String
+        var place = ""
+        var notes = ""
         var start: Date
         var end: Date
         var allDay = false
 
         func matches(_ event: EKEvent) -> Bool {
-            guard title == event.title, allDay == event.isAllDay else { return false }
+            guard title == event.title, place == event.location ?? "", notes == event.notes ?? "", allDay == event.isAllDay else { return false }
             if !allDay { return start == event.startDate && end == event.endDate }
             let calendar = Calendar.current
             return calendar.isDate(start, inSameDayAs: event.startDate) && calendar.isDate(end, inSameDayAs: event.endDate)
         }
     }
 
-    /// No colleague's name: this calendar can be shared.
+    /// Written the way the Roster-import calendar does: an entry for each flight with its aircraft and crew, one for each layover
+    /// with its hotel, one for any other duty. The written times are UTC. The entry itself is at the true time everywhere.
     static func events(_ roster: Roster) -> [Event] {
         roster.duties.flatMap { duty -> [Event] in
-            if duty.steps.isEmpty {
-                if !duty.allDay { return [Event(title: duty.title, start: duty.start, end: duty.end)] }
-                // An all-day event belongs to a date, not to a moment: it is written at noon so no time zone moves it.
-                let first = Day(duty.start, .gmt), last = max(first, Day(duty.end.addingTimeInterval(-1), .gmt))
-                return [Event(title: duty.title, start: first.start(.current).addingTimeInterval(43200), end: last.start(.current).addingTimeInterval(43200), allDay: true)]
-            }
-            return duty.steps.compactMap { step in
+            let role = duty.role.isEmpty ? "" : " (\(duty.role))"
+            guard duty.kind == .flight else { return [event(duty, role)] }
+            // Without any flight left, the layovers are gone too.
+            guard duty.flights.contains(where: { !$0.cancelled }) else { return [] }
+            return duty.steps.compactMap { step -> Event? in
                 switch step.kind {
-                case .flight: step.cancelled ? nil : Event(title: "\(step.number) \(step.from) → \(step.to)", start: step.start, end: step.end)
-                case .layover: Event(title: "Layover \(Airports.city(step.from))", start: step.start, end: step.end)
-                case .ground: Event(title: duty.kind == .flight ? step.label : duty.title, start: step.start, end: step.end)
-                case .report, .debrief, .transport: nil
+                case .flight where step.cancelled: return nil
+                case .flight:
+                    let number = step.number.replacing(" ", with: ""), route = "\(step.from) → \(step.to)", leaves = utc.time(step.start)
+                    let plane = [step.aircraft, step.tail].filter { !$0.isEmpty }.joined(separator: " ")
+                    let line = [number, route, "\(leaves)–\(utc.time(step.end))", plane, step.status.isEmpty ? "" : "[\(step.status)]"].filter { !$0.isEmpty }.joined(separator: "  ")
+                    let crew = lines(step.crew)
+                    return Event(title: "✈ \(number) \(route) · \(leaves)\(role)", place: step.from, notes: ([allUTC, line] + (crew.isEmpty ? [] : ["──────────"] + crew)).joined(separator: "\n"), start: step.start, end: step.end)
+                case .layover:
+                    return Event(title: "🏨 Layover · \(step.from)", place: step.from, notes: notes(duty, step.minutes, step.hotel.isEmpty ? [] : ["Hotel: \(step.hotel)"]), start: step.start, end: step.end)
+                case .ground:
+                    return Event(title: "🗓 \(step.label.isEmpty ? duty.title : step.label)\(role)", place: step.from, notes: notes(duty, step.minutes), start: step.start, end: step.end)
+                case .report, .debrief, .transport: return nil
                 }
             }
         }
+    }
+
+    private static let utc = Times(utc: true), allUTC = "All times UTC/Zulu"
+
+    private static func event(_ duty: Duty, _ role: String) -> Event {
+        let icon = switch duty.kind {
+        case .standby: "🔁"
+        case .training: "📚"
+        case .medical: "🏥"
+        case .flight, .leave, .off, .other: "🗓"
+        }
+        let code = duty.details.isEmpty ? [] : ["Code: \(duty.code) — \(duty.details)"]
+        var event = Event(title: "\(icon) \(duty.title)\(role)", place: duty.steps.first?.from ?? "", notes: notes(duty, Int(duty.end.timeIntervalSince(duty.start) / 60), code + (duty.kind == .training ? lines(duty.crew) : [])),
+                          start: duty.start, end: duty.end, allDay: duty.allDay)
+        if duty.allDay {
+            // An all-day entry belongs to a date, not to a moment: it is written at noon so no time zone moves it.
+            let first = Day(duty.start, .gmt), last = max(first, Day(duty.end.addingTimeInterval(-1), .gmt))
+            (event.start, event.end) = (first.start(.current).addingTimeInterval(43200), last.start(.current).addingTimeInterval(43200))
+        }
+        return event
+    }
+
+    private static func notes(_ duty: Duty, _ minutes: Int, _ more: [String] = []) -> String {
+        ([allUTC] + (duty.trip.isEmpty ? [] : ["Trip: \(duty.trip)"]) + ["Duration: \(hm(minutes))h"] + more).joined(separator: "\n")
+    }
+
+    /// The pilots and the purser, with their crew numbers.
+    private static func lines(_ crew: [Mate]) -> [String] {
+        ["CDB", "OPL", "CC"].flatMap { position in crew.filter { $0.position == position } }.map { "\($0.position): \($0.name.uppercased()) (\($0.id))" }
     }
 
     func sync(_ roster: Roster) async {
@@ -62,6 +100,7 @@ import UIKit
         for event in wanted.subtracting(kept) {
             let new = EKEvent(eventStore: store)
             (new.title, new.startDate, new.endDate, new.isAllDay, new.calendar) = (event.title, event.start, event.end, event.allDay, calendar)
+            (new.location, new.notes) = (event.place, event.notes)
             try? store.save(new, span: .thisEvent, commit: false)
         }
         try? store.commit()

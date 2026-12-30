@@ -60,7 +60,7 @@ Three tabs with Ma Paie's top bar (logo, month, refresh).
 - A day with nothing in the roster says "No duty". "Day off" is used only when RAM says so.
 - Limits have no built-in values: the user enters them.
 - Reminders are notifications, not alarms, and the planner says so.
-- iPhone Calendar: the app owns one calendar named "Roster", changes only that one, writes true times, and leaves colleagues' names out.
+- iPhone Calendar: the app owns one calendar named "Roster", changes only that one, and writes each entry as Roster-import does (aircraft, pilots and purser, hotel, trip). The page that shares it says that names are in it.
 - Family link: any calendar link, pasted once and stored on the phone, never in the code. The app explains how to get one from the Roster calendar in iCloud.
 - Weather comes from aviationweather.gov. Only airport codes are sent.
 

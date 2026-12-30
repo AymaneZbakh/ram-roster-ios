@@ -4,6 +4,7 @@ struct CalendarPage: View {
     @Environment(RosterStore.self) private var store
     @Binding var month: Month
     let times: Times
+    var side: Side?
     let open: (Sheet) -> Void
     @State private var picked: Day?
     @State private var refused = false
@@ -18,7 +19,7 @@ struct CalendarPage: View {
     }
 
     var body: some View {
-        ScrollView {
+        Columns(side: side, times: times) { ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ProblemCard(times: times, open: open)
                 if let roster = store.roster {
@@ -26,7 +27,7 @@ struct CalendarPage: View {
                     let found = roster.entries(on: day, times).map(\.entry)
                     let known = (roster.firstDay(times) ?? day)...(roster.lastDay(times) ?? day)
                     let row = Row(days: [day], entries: found.isEmpty ? [Entry(color: .free, title: known.contains(day) ? "No duty" : "Nothing in the roster")] : found)
-                    Card { RowView(row: row, isToday: day == today, marks: store.marks) { open(.duty($0)) } }.padding(.top, 12)
+                    Card { RowView(row: row, isToday: day == today, marks: store.marks, chosen: side?.duty) { open(.duty($0)) } }.padding(.top, 12)
                 }
                 Heading(title: "Share")
                 Card {
@@ -37,7 +38,7 @@ struct CalendarPage: View {
                     }
                     .buttonStyle(.plain)
                     Line()
-                    Setting(title: "Add to iPhone Calendar", note: "Updates with every refresh") {
+                    Setting(title: "Add to iPhone Calendar", note: "Flights with aircraft and crew, layovers with hotel. Updates with every refresh.") {
                         Toggle("Add to iPhone Calendar", isOn: Binding { appleCalendar } set: { $0 ? add() : (asksToRemove = true) }).labelsHidden().tint(Color.brand)
                     }
                 }
@@ -45,8 +46,8 @@ struct CalendarPage: View {
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
             .frame(maxWidth: 700).frame(maxWidth: .infinity)
         }
+        .refreshable { await store.refresh() } }
         .background(Color.base)
-        .refreshable { await store.refresh() }
         .pinnedBar { TopBar(month: $month, times: times) }
         .sensoryFeedback(.selection, trigger: picked)
         .alert("Calendar access is off", isPresented: $refused) {
@@ -70,6 +71,12 @@ struct CalendarPage: View {
         }
     }
 
+    /// On an iPad the day's duty opens at once, on the right.
+    private func pick(_ day: Day, _ roster: Roster) {
+        picked = day
+        if side != nil, let duty = roster.entries(on: day, times).lazy.compactMap(\.entry.duty).first { open(.duty(duty)) }
+    }
+
     private func grid(_ roster: Roster) -> some View {
         Card {
             VStack(spacing: 6) {
@@ -80,7 +87,7 @@ struct CalendarPage: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 5) {
                     ForEach(0..<month.first.weekday, id: \.self) { _ in Color.clear.frame(height: 1).accessibilityHidden(true) }
                     ForEach(month.days, id: \.self) { cell in
-                        Button { picked = cell } label: { DayCell(day: cell, band: roster.band(on: cell, times), isToday: cell == today, isPicked: cell == day) }.buttonStyle(.plain)
+                        Button { pick(cell, roster) } label: { DayCell(day: cell, band: roster.band(on: cell, times), isToday: cell == today, isPicked: cell == day) }.buttonStyle(.plain)
                     }
                 }
             }

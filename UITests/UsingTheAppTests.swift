@@ -70,6 +70,22 @@ class AppCase: XCTestCase {
     /// iOS may offer to save the password.
     func notNow() { if phone.buttons["Not Now"].waitForExistence(timeout: 2) { phone.buttons["Not Now"].tap() } }
 
+    func tab(_ name: String) { (app.tabBars.buttons[name].exists ? app.tabBars.buttons[name] : app.buttons[name].firstMatch).tap() }
+
+    func flip(_ name: String) {
+        let toggle = app.switches[name].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        (toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle).tap()
+    }
+
+    func start(_ more: [String]) {
+        app.launchArguments = usual + more + ["-fresh", "YES"]
+        app.launch()
+        signIn(Self.password)
+        answerTheOffer()
+        XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
+    }
+
     func close() { app.buttons["Close"].firstMatch.tap(); sleep(1) }
 }
 
@@ -90,9 +106,16 @@ final class UsingTheAppTests: AppCase {
 
         let pass = app.buttons["boarding pass"]
         XCTAssertTrue(pass.waitForExistence(timeout: 20))
-        for words in ["Tomorrow, AT 760", "in 14 h", "Casablanca", "Day off"] { see(words) }
+        // The aircraft is the registration, not the type.
+        for words in ["Tomorrow, AT 760", "in 14 h", "Casablanca", "CNROA", "Day off"] { see(words) }
         sleep(1)
         picture("02 roster")
+        // The arrow turns into a check mark, then comes back.
+        app.buttons["Refresh"].tap()
+        let done = app.buttons.matching(NSPredicate(format: "value == 'Up to date'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "No check mark after a refresh")
+        picture("02b check mark")
+        XCTAssertTrue(done.waitForNonExistence(timeout: 6), "The check mark stays")
         app.swipeUp()
         sleep(1)
         picture("03 roster lower")
@@ -131,6 +154,8 @@ final class UsingTheAppTests: AppCase {
         picture("07 duty")
         app.swipeUp()
         sleep(1)
+        see("Youssef Alami")
+        see("First officer")
         picture("08 duty lower")
         app.swipeDown()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wake up'")).firstMatch.tap()
@@ -177,6 +202,32 @@ final class UsingTheAppTests: AppCase {
         pass.tap()
         sleep(2)
         picture("16 duty dark")
+    }
+
+    /// A flight of today, by the real clock, as Apple's Calendar shows it.
+    func testDetailsInTheIPhoneCalendar() {
+        portal("reset")
+        portal("version=soon")
+        start([])
+        tab("Calendar")
+        for _ in 0..<3 where !app.switches["Add to iPhone Calendar"].firstMatch.isHittable { app.swipeUp() }
+        flip("Add to iPhone Calendar")
+        if phone.buttons["Allow Full Access"].waitForExistence(timeout: 10) { phone.buttons["Allow Full Access"].tap() }
+        sleep(3)
+        picture("24 added to the iPhone calendar")
+        let calendar = XCUIApplication(bundleIdentifier: "com.apple.mobilecal")
+        calendar.launch()
+        for name in ["Continue", "Not Now", "Don’t Allow"] {
+            for place in [calendar, phone] where place.buttons[name].waitForExistence(timeout: 2) { place.buttons[name].tap() }
+        }
+        sleep(1)
+        picture("25 iPhone calendar")
+        let entry = calendar.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'AT760'")).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 15), "The flight is not in the iPhone calendar")
+        entry.tap()
+        let crew = NSPredicate(format: "label CONTAINS 'YOUSSEF ALAMI' OR value CONTAINS 'YOUSSEF ALAMI'")
+        XCTAssertTrue(calendar.descendants(matching: .any).matching(crew).firstMatch.waitForExistence(timeout: 10), "The crew is not in the entry")
+        picture("26 flight in the iPhone calendar")
     }
 
     func testWithoutConnectionThenAChange() {
@@ -262,10 +313,9 @@ final class LiveWatchTests: AppCase {
         see("What Live watch is for")
         see("Watching")
         // Off and on again from Settings.
-        let toggle = app.switches["Live watch"].firstMatch
-        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        flip("Live watch")
         XCTAssertTrue(anything("Watching").waitForNonExistence(timeout: 10))
-        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        flip("Live watch")
         see("Watching")
         app.buttons["2 min"].tap()
         see("Watching")
@@ -301,5 +351,104 @@ final class LiveWatchTests: AppCase {
         sleep(3)
         picture("41 lock screen")
         XCTAssertTrue(phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Report in'")).firstMatch.waitForExistence(timeout: 10))
+    }
+}
+
+/// iPad: the list on the left, the chosen duty on the right.
+final class PadTests: AppCase {
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait }
+
+    func testTheListAndTheDutySideBySide() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        portal("reset")
+        start(madeUpDay)
+        // The next duty is open from the start, and nothing covers the list.
+        see("AT 760 to CDG")
+        XCTAssertFalse(app.buttons["Close"].exists)
+        sleep(1)
+        picture("50 iPad")
+        let brussels = app.buttons.matching(NSPredicate(format: "label CONTAINS 'CMN → BRU'")).firstMatch
+        for _ in 0..<4 where !brussels.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        brussels.tap()
+        see("AT 832 to BRU")
+        XCTAssertTrue(app.buttons["boarding pass"].exists, "The list went away")
+        XCTAssertFalse(anything("AT 760 to CDG").exists)
+        sleep(1)
+        picture("51 iPad other duty")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Family'")).firstMatch.tap()
+        see("Flying to Brussels")
+        sleep(1)
+        picture("52 iPad family")
+        close()
+        tab("Calendar")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Saturday 26'")).firstMatch.tap()
+        see("AT 501 to DSS")
+        sleep(1)
+        picture("53 iPad calendar")
+        tab("Settings")
+        see("Live watch")
+        sleep(1)
+        picture("54 iPad settings")
+        app.swipeUp()
+        app.buttons["Dark"].tap()
+        tab("Roster")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        see("AT 501 to DSS")
+        picture("55 iPad upright, dark")
+    }
+}
+
+/// Puts the widget on the Home Screen by hand, then makes the Home Screen clear, where iOS draws its Liquid Glass.
+final class WidgetTests: AppCase {
+    private func step(_ element: XCUIElement, _ what: String, _ seconds: TimeInterval = 10) {
+        if !element.waitForExistence(timeout: seconds) {
+            picture("widget stopped at \(what)")
+            let tree = XCTAttachment(string: phone.debugDescription)
+            (tree.name, tree.lifetime) = ("home screen at \(what)", .keepAlways)
+            add(tree)
+            XCTFail("No \(what)")
+        }
+        element.tap()
+        sleep(2)
+    }
+
+    private func editHomeScreen() {
+        if phone.buttons["Edit"].exists { return }
+        phone.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 2)
+        sleep(1)
+    }
+
+    func testOnTheHomeScreen() {
+        portal("reset")
+        portal("version=soon")
+        start([])
+        sleep(2)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        picture("70 icon on the home screen")
+        editHomeScreen()
+        step(phone.buttons["Edit"], "Edit button")
+        step(phone.buttons["Add Widget"], "Add Widget")
+        let search = phone.searchFields.firstMatch
+        step(search, "search field")
+        search.typeText("Roster")
+        sleep(2)
+        picture("71 widget gallery")
+        step(phone.descendants(matching: .any).matching(NSPredicate(format: "label == 'Roster' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch, "Roster in the gallery")
+        picture("72 choosing the widget")
+        step(phone.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch, "Add Widget in the gallery")
+        phone.buttons["Done"].firstMatch.tap()
+        sleep(2)
+        picture("73 widget")
+        editHomeScreen()
+        step(phone.buttons["Edit"], "Edit button again")
+        step(phone.buttons["Customize"], "Customize")
+        step(phone.buttons["Clear"].firstMatch, "Clear")
+        picture("74 widget choosing clear")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        picture("75 widget clear")
     }
 }

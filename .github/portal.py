@@ -31,7 +31,7 @@ def leg(day, clock, number, a, b, minutes, plane="738", tail="CNROA", people=CRE
                 scheduledStartTime=start.strftime("%Y-%m-%dT%H:%M:%SZ"), dor=(today + timedelta(days=day)).strftime("%d%b%Y").upper(), role={"id": "OPL", "isPassive": False}, assignedCrew=crew(people), **more)
 
 report = lambda day, clock, where="CMN": part("briefing", at(day, clock), 60, where, where)
-trip = lambda *parts: {"type": "trip", "fleetType": "B737", "startTime": parts[0]["startTime"], "endTime": parts[-1]["endTime"], "activities": list(parts)}
+trip = lambda *parts: {"type": "trip", "fleetType": "B737", "key": {"name": f"F{next((p['flightNumber'] for p in parts if 'flightNumber' in p), 0)}_{parts[0]['startTime'][:10].replace('-', '')}_51000", "role": "OPL"}, "startTime": parts[0]["startTime"], "endTime": parts[-1]["endTime"], "activities": list(parts)}
 stay = lambda day, clock, minutes, where, hotel: part("layover", at(day, clock), minutes, where, where, hotel={"name": hotel, "country": "FR"})
 ground = lambda day, clock, minutes, code, group, words, **more: trip(part("ground-task", at(day, clock), minutes, activityCode={"id": code, "group": group, "description": words}, **more))
 whole = lambda day, code, words: {**part("personal-activity", at(day, "00:00"), 1440, activityCode={"id": code, "description": words}), "isWholeDayActivity": True}
@@ -52,11 +52,11 @@ def roster():
         ground(-6, "06:00", 480, "RV3", "SBH", "RESERVE 3", isStandby=True),
         trip(report(-4, "15:00"), leg(-4, "16:00", 560, "CMN", "ALG", 125, "7M8", "CNMAX"), stay(-4, "18:35", 800, "ALG", "CREW HOTEL ALGIERS"), leg(-3, "09:00", 561, "ALG", "CMN", 130, "7M8", "CNMAX")),
         whole(0, "OFF", "JOUR OFF"),
-        trip(report(1, "07:00"), leg(1, "08:00", 760, "CMN", "CDG", 185), stay(1, "11:35", 1165, "CDG", "CREW HOTEL PARIS"), report(2, "07:00", "CDG"), leg(2, "08:00", 761, "CDG", "CMN", 190, "7M8", "CNMAX")),
+        trip(report(1, "07:00"), leg(1, "08:00", 760, "CMN", "CDG", 185), stay(1, "11:35", 1165, "CDG", "Hotel Test CR7 - COCKPIT CREW BOOKING"), report(2, "07:00", "CDG"), leg(2, "08:00", 761, "CDG", "CMN", 190, "7M8", "CNMAX")),
         ground(5, "06:00", 480, "RV3", "SBH", "RESERVE 3", isStandby=True),
         trip(report(6, "08:40" if late else "08:00"), leg(6, "09:40" if late else "09:00", 832, "CMN", "BRU", 205, people=OTHER), leg(6, "14:00" if late else "13:20", 833, "BRU", "CMN", 210, people=OTHER)),
         trip(report(8, "13:00"), leg(8, "14:00", 982, "CMN", "LIS", 96), stay(8, "16:06", 1014, "LIS", "CREW HOTEL LISBON"), report(9, "09:00", "LIS"), leg(9, "10:00", 983, "LIS", "CMN", 90)),
-        ground(10, "08:00", 240, "FB", "SIM", "FULL FLIGHT", isTraining=True),
+        ground(10, "08:00", 240, "FB", "SIM", "FULL FLIGHT", isTraining=True, assignedCrew=crew(CREW[:1])),
         trip(report(12, "21:30"), leg(12, "22:30", 501, "CMN", "DSS", 215), stay(13, "02:15", 1300, "DSS", "CREW HOTEL DAKAR"), leg(14, "01:10", 502, "DSS", "CMN", 210)),
         *[whole(day, "CA", "CONGE ANNUEL") for day in (15, 16, 17)],
     ]

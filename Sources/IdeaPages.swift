@@ -218,7 +218,7 @@ struct LinkPage: View {
                     .simultaneousGesture(TapGesture().onEnded { sends += 1 })
                     .padding(.top, 16)
             }
-            Text("Anyone with the link can see your duties. Colleagues' names are never in this calendar.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text("Anyone with the link can see your duties and hotels, and the names and crew numbers of the pilots and the purser. Send it only to people you trust.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: sends)
     }
@@ -327,15 +327,14 @@ struct ColleaguesPage: View {
                 }
                 .background(Color.card).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(.top, 12)
             }
-            Text("Past flights are kept from the day you installed the app. Names stay on this phone.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text("Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
     }
 
     private func line(_ one: Colleague) -> some View {
         HStack(spacing: 14) {
-            Avatar(text: one.mate.initials, red: one.mate.position == "CDB")
             VStack(alignment: .leading, spacing: 1) {
-                Text(one.mate.name).fontWeight(.semibold)
+                Text(one.mate.name).fontWeight(one.mate.isPilot ? .semibold : .regular)
                 Text(one.mate.role).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

@@ -5,7 +5,7 @@ on:
       what:
         description: What to run
         type: choice
-        options: [everything, unit, screens, watch, ipa]
+        options: [everything, unit, screens, watch, ipad, widget, ipa]
         default: everything
       mac:
         description: Which Mac, when one kind has a long queue
@@ -22,7 +22,7 @@ jobs:
     name: Test on a simulated iPhone
     if: inputs.what != 'ipa'
     runs-on: ${{ inputs.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode 26
@@ -31,7 +31,7 @@ jobs:
           echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
           DEVELOPER_DIR=$X/Contents/Developer xcodebuild -version
       - run: mkdir -p ../tools && curl -sSfL --retry 3 -m 90 https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o ../tools/x.zip && unzip -q ../tools/x.zip -d ../tools && ../tools/xcodegen/bin/xcodegen generate
-      - run: python3 .github/simulator.py "iPhone 17" iPhone >> "$GITHUB_ENV"
+      - run: python3 .github/simulator.py ${{ inputs.what == 'ipad' && '"iPad Air 11" iPad' || '"iPhone 17" iPhone' }} >> "$GITHUB_ENV"
       - name: Build
         run: |
           set -o pipefail
@@ -46,19 +46,21 @@ jobs:
         run: |
           set -o pipefail
           python3 .github/portal.py 2026-12-14 & PORTAL=$!
-          xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster -only-testing:RAMRosterTests -destination "id=$SIM" -derivedDataPath build 2>&1 | tee unit.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 unit.log; exit 1; }
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/RAMRoster.app
+          xcrun simctl privacy "$SIM" grant calendar com.zbakh.ramroster
+          xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster -only-testing:RAMRosterTests -destination "id=$SIM" -derivedDataPath build -resultBundlePath unit.xcresult 2>&1 | tee unit.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 unit.log; exit 1; }
           kill $PORTAL
       - name: Use it as a person would
         if: always() && inputs.what != 'unit'
         run: |
           set -o pipefail
           python3 .github/portal.py 2026-12-14 & PORTAL=$!
-          case "${{ inputs.what }}" in screens) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests;; watch) ONLY=-only-testing:RAMRosterUITests/LiveWatchTests;; *) ONLY=-only-testing:RAMRosterUITests;; esac
+          case "${{ inputs.what }}" in screens) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests;; watch) ONLY=-only-testing:RAMRosterUITests/LiveWatchTests;; ipad) ONLY=-only-testing:RAMRosterUITests/PadTests;; widget) ONLY=-only-testing:RAMRosterUITests/WidgetTests;; *) ONLY="-only-testing:RAMRosterUITests -skip-testing:RAMRosterUITests/WidgetTests";; esac
           xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster $ONLY -destination "id=$SIM" -derivedDataPath build -resultBundlePath use.xcresult 2>&1 | tee use.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 use.log; exit 1; }
           kill $PORTAL
-      - if: always() && inputs.what != 'unit'
-        run: xcrun xcresulttool export attachments --path use.xcresult --output-path shots
-      - if: always() && inputs.what != 'unit'
+      - if: always()
+        run: mkdir -p shots; for R in unit use; do [ -d $R.xcresult ] && xcrun xcresulttool export attachments --path $R.xcresult --output-path shots/$R; done; ls -R shots | head -60
+      - if: always()
         uses: actions/upload-artifact@v4
         with: {name: screenshots, path: shots}
 

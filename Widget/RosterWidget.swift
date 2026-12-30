@@ -15,8 +15,6 @@ struct RosterWidgets: WidgetBundle {
 struct DutyEntry: TimelineEntry {
     var date: Date
     var roster: WidgetRoster?
-    var item: WidgetRoster.Item? { roster?.next(date) }
-    var times: Times { Times(utc: roster?.utc ?? true) }
 }
 
 struct DutyProvider: TimelineProvider {
@@ -45,7 +43,7 @@ struct NextDutyWidget: Widget {
         StaticConfiguration(kind: "next", provider: DutyProvider()) { DutyWidgetView(entry: $0) }
             .configurationDisplayName("Next duty")
             .description("Your next flight or duty, with report time.")
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -54,72 +52,9 @@ struct DutyWidgetView: View {
     let entry: DutyEntry
 
     var body: some View {
-        Group {
-            if let item = entry.item { filled(item) } else {
-                Text(entry.roster == nil ? "Open Roster" : "No duty planned").font(family == .accessoryInline ? .body : .headline).foregroundStyle(.secondary)
-            }
-        }
-        .containerBackground(Color.card, for: .widget)
-        .widgetURL(URL(string: "ramroster://next"))
-    }
-
-    private func day(_ item: WidgetRoster.Item) -> String {
-        let today = entry.times.day(entry.date), day = entry.times.day(item.start), days = today.days(to: day)
-        return days <= 0 ? "Today" : days == 1 ? "Tomorrow" : days < 7 ? Times.short(day) : Times.dated(day)
-    }
-
-    private func wait(_ item: WidgetRoster.Item) -> String {
-        item.report > entry.date ? until(item.report, from: entry.date, exact: false) : item.start > entry.date ? "leaves \(until(item.start, from: entry.date, exact: false))" : "now"
-    }
-
-    private func route(_ item: WidgetRoster.Item) -> String { item.number.isEmpty ? item.title : "\(item.from) → \(item.to)" }
-
-    @ViewBuilder private func filled(_ item: WidgetRoster.Item) -> some View {
-        let times = entry.times
-        switch family {
-        case .accessoryInline:
-            Text("\(route(item)), \(day(item)) \(times.time(item.report))")
-        case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 1) {
-                Text(route(item)).font(.headline).widgetAccentable()
-                Text("\(day(item))\(item.number.isEmpty ? "" : ", \(item.number)")")
-                Text("Report \(times.time(item.report)), \(wait(item))")
-            }
-            .font(.caption).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-        case .systemSmall:
-            VStack(alignment: .leading, spacing: 2) {
-                Text(wait(item)).font(.footnote.weight(.semibold)).foregroundStyle(Color.brandText)
-                Text(item.number.isEmpty ? item.title : item.to).font(.system(size: 36, weight: .bold)).tracking(-1).minimumScaleFactor(0.5)
-                Text("\(day(item))\(item.number.isEmpty ? "" : ", \(item.number)")").font(.footnote).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                fact("Report", times.time(item.report))
-                fact(item.number.isEmpty ? "Until" : "Dep.", times.time(item.number.isEmpty ? item.end : item.start))
-            }
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        default:
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("\(day(item))\(item.number.isEmpty ? "" : ", \(item.number)")").foregroundStyle(.secondary)
-                    Spacer()
-                    Text(wait(item)).fontWeight(.semibold).foregroundStyle(Color.brandText)
-                }
-                .font(.subheadline)
-                Text(route(item)).font(.system(size: 38, weight: .bold)).tracking(-1).minimumScaleFactor(0.5)
-                Spacer(minLength: 0)
-                HStack {
-                    fact("Report", times.time(item.report))
-                    Spacer()
-                    fact(item.number.isEmpty ? "From" : "Dep.", times.time(item.start))
-                    Spacer()
-                    fact(item.number.isEmpty ? "To" : "Arr.", times.time(item.end))
-                }
-            }
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func fact(_ name: String, _ value: String) -> some View {
-        Text("\(name) \(Text(value).fontWeight(.semibold))").font(.subheadline)
+        DutyFace(roster: entry.roster, date: entry.date, family: family)
+            .containerBackground(for: .widget) { GlassBack() }
+            .widgetURL(URL(string: "ramroster://next"))
     }
 }
 
@@ -129,9 +64,7 @@ struct CountdownWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CountdownAttributes.self) { context in
             CountdownView(attributes: context.attributes, state: context.state, reported: context.isStale)
-                .padding(18)
-                .activityBackgroundTint(.black)
-                .activitySystemActionForegroundColor(.white)
+                .padding(18) // No colour behind it: iOS then puts its own glass there.
         } dynamicIsland: { context in
             let state = context.state, times = Times(utc: context.attributes.utc)
             return DynamicIsland {
@@ -173,9 +106,8 @@ private struct CountdownView: View {
                 Spacer()
                 Text("Report \(times.time(state.report))\(attributes.place.isEmpty ? "" : " at \(attributes.place)")")
             }
-            .font(.subheadline).foregroundStyle(.white.opacity(0.7))
+            .font(.subheadline).foregroundStyle(.secondary)
         }
-        .foregroundStyle(.white)
     }
 }
 

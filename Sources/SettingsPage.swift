@@ -52,6 +52,8 @@ struct SettingsPage: View {
                     Line()
                     toggle("Lock with Face ID", "", $faceID)
                 }
+                Text("To see your next duty on the Lock Screen: hold it, tap Customize, tap under the clock, and choose Roster. There is a round widget, a wide one, and one line above the clock.")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 10)
                 Heading(title: "Appearance")
                 GlassSwitch(options: Appearance.allCases, selection: $appearance) { $0.title }.accessibilityLabel("Appearance")
                 about

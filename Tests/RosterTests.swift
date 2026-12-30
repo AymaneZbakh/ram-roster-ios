@@ -1,3 +1,6 @@
+import EventKit
+import SwiftUI
+import WidgetKit
 import XCTest
 @testable import RAMRoster
 
@@ -26,7 +29,8 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(trip.report, date("2026-12-15T07:00"))
         XCTAssertEqual(trip.destination, "CDG")
         XCTAssertEqual(trip.steps[1].crew.map(\.name), ["Youssef Alami", "Nadia Bennis", "Karim Tazi", "Lina Fassi", "Sami Testeur"])
-        XCTAssertEqual(trip.steps[2].hotel, "Crew Hotel Paris")
+        XCTAssertEqual([trip.steps[2].hotel, roster.duties[0].steps[2].hotel], ["Hotel Test CR7 - COCKPIT CREW BOOKING", "Crew Hotel Paris"])
+        XCTAssertEqual(roster.duties[9].crew.map(\.name), ["Youssef Alami", "Sami Testeur"])
         XCTAssertEqual(Set(roster.duties.map(\.id)).count, 14)
     }
 
@@ -217,17 +221,105 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual(alami.mate.role, "Captain")
     }
 
-    @MainActor func testCalendarHasNoNames() throws {
+    /// The same words as in the calendar of Roster-import.
+    @MainActor func testCalendarSaysWhatRosterImportSays() throws {
         let events = AppleCalendar.events(try roster())
-        XCTAssertEqual(events.filter { $0.start >= date("2026-12-15T00:00") && $0.start < date("2026-12-17T00:00") }.map(\.title), ["AT 760 CMN → CDG", "Layover Paris", "AT 761 CDG → CMN"])
+        let trip = events.filter { $0.start >= date("2026-12-15T00:00") && $0.start < date("2026-12-17T00:00") }
+        XCTAssertEqual(trip.map(\.title), ["✈ AT760 CMN → CDG · 08:00 (OPL)", "🏨 Layover · CDG", "✈ AT761 CDG → CMN · 08:00 (OPL)"])
+        XCTAssertEqual(trip.map(\.place), ["CMN", "CDG", "CDG"])
+        XCTAssertEqual(trip[0].notes, "All times UTC/Zulu\nAT760  CMN → CDG  08:00–11:05  738 CNROA\n──────────\nCDB: YOUSSEF ALAMI (7001)\nOPL: SAMI TESTEUR (4242)\nCC: NADIA BENNIS (7002)")
+        XCTAssertEqual(trip[1].notes, "All times UTC/Zulu\nTrip: F760_20261215_51000\nDuration: 19:25h\nHotel: Hotel Test CR7 - COCKPIT CREW BOOKING")
+        func notes(_ title: String) -> String? { events.last { $0.title == title }?.notes }
+        XCTAssertEqual(notes("🔁 Reserve 3 (OPL)"), "All times UTC/Zulu\nTrip: F0_20261219_51000\nDuration: 8:00h\nCode: RV3 — RESERVE 3")
+        XCTAssertEqual(notes("📚 Simulator (OPL)"), "All times UTC/Zulu\nTrip: F0_20261224_51000\nDuration: 4:00h\nCode: FB — FULL FLIGHT\nCDB: YOUSSEF ALAMI (7001)\nOPL: SAMI TESTEUR (4242)")
+        XCTAssertEqual(notes("🗓 Leave"), "All times UTC/Zulu\nDuration: 24:00h\nCode: CA — CONGE ANNUEL")
         XCTAssertEqual(events.filter(\.allDay).count, 4)
-        for name in ["Alami", "Bennis", "Tazi", "4242"] { XCTAssertFalse(events.contains { $0.title.localizedCaseInsensitiveContains(name) }) }
+        // Late, without an aircraft or a crew yet: no empty lines. A cancelled flight is not in the calendar.
+        XCTAssertEqual(AppleCalendar.events(try made(flight("2026-12-15T08:00", "2026-12-15T11:05", more: #","statusLabel":"ETD: +0:21""#))).map(\.notes), ["All times UTC/Zulu\nAT760  CMN → CDG  08:00–11:05  [ETD: +0:21]"])
+        XCTAssertEqual(AppleCalendar.events(try made(flight("2026-12-15T08:00", "2026-12-15T11:05", more: #","isCancelled":true"#))), [])
+    }
+
+    /// Writes into the simulated iPhone's own calendar and reads it back.
+    @MainActor func testTheIPhoneCalendarKeepsEverything() async throws {
+        let allowed = await AppleCalendar.shared.ask()
+        XCTAssertTrue(allowed, "Calendar access is not granted on this simulated iPhone")
+        let store = EKEventStore()
+        func saved() throws -> [EKEvent] {
+            store.reset()
+            let calendar = try XCTUnwrap(UserDefaults.standard.string(forKey: "calendarID").flatMap(store.calendar(withIdentifier:)))
+            return store.events(matching: store.predicateForEvents(withStart: date("2026-11-20T00:00"), end: date("2027-01-10T00:00"), calendars: [calendar]))
+        }
+        await AppleCalendar.shared.sync(try roster())
+        let first = try saved(), wanted = AppleCalendar.events(try roster())
+        XCTAssertEqual(first.count, wanted.count)
+        for event in wanted { XCTAssertTrue(first.contains { event.matches($0) }, event.title) }
+        // Nothing new: nothing is written again. Two flights moved: only those two change.
+        await AppleCalendar.shared.sync(try roster())
+        let ids = Set(first.compactMap(\.eventIdentifier))
+        XCTAssertEqual(Set(try saved().compactMap(\.eventIdentifier)), ids)
+        await AppleCalendar.shared.sync(try roster("changed"))
+        XCTAssertEqual(Set(try saved().compactMap(\.eventIdentifier)).intersection(ids).count, ids.count - 2)
+        AppleCalendar.shared.remove()
     }
 
     func testSharedFolderNameFromTheSignature() {
         let profile = Data([0x30, 0x82]) + Data(#"<?xml version="1.0"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>com.apple.security.application-groups</key><array><string>group.com.zbakh.ramroster.ABC123</string></array></dict></dict></plist>"#.utf8) + Data([0, 1])
         XCTAssertEqual(SharedBox.groups(inProfile: profile), ["group.com.zbakh.ramroster.ABC123"])
         XCTAssertEqual(SharedBox.groups(inProfile: Data("nothing".utf8)), [])
+    }
+}
+
+final class LooksTests: XCTestCase {
+    /// As in Ma Paie: one turn a second, then the arrow slows down and finishes its turn, without a jump.
+    func testTheArrowFinishesItsTurn() {
+        var turn = RefreshIcon.Turn(began: evening)
+        XCTAssertEqual(turn.angle(at: evening + 0.5), 180, accuracy: 0.01)
+        let end = evening + 1.25
+        turn.ended = end
+        XCTAssertEqual(turn.rest, 270 * 0.0042, accuracy: 0.001)
+        let path = (0...50).map { turn.angle(at: end + turn.rest * Double($0) / 50) }
+        XCTAssertEqual(path[0], 90, accuracy: 0.5)
+        XCTAssertEqual(path, path.sorted())
+        XCTAssertEqual(path[50], 360, accuracy: 0.01)
+        XCTAssertEqual((turn.angle(at: end + 0.01) - 90) / 0.01, 360, accuracy: 30, "It starts to slow down from full speed")
+        // Almost home: it takes one more turn rather than stopping short.
+        turn.ended = evening + 0.95
+        XCTAssertEqual(turn.angle(at: evening + 10), 720, accuracy: 0.01)
+    }
+
+    @MainActor private func home(_ roster: WidgetRoster, _ family: WidgetFamily, _ width: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return DutyFace(roster: roster, date: evening, family: family).padding(16).frame(width: width, height: 170).background(GlassBack()).clipShape(shape).containerShape(shape)
+    }
+
+    /// Pictures of every widget shape, to look at.
+    @MainActor func testPicturesOfTheWidgets() throws {
+        let duties = try roster().coming(evening).map(\.duty)
+        let flight = try XCTUnwrap(duties.first?.flights.first), report = duties[0].report
+        let full = WidgetRoster(utc: true, items: [.init(title: duties[0].title, number: flight.number, from: flight.from, to: flight.to, report: report, start: flight.start, end: flight.end)])
+        let reserve = WidgetRoster(utc: true, items: [.init(title: "Reserve 3", number: "", from: "CMN", to: "", report: report, start: report, end: report.addingTimeInterval(28800))])
+        for scheme in [ColorScheme.light, .dark] {
+            let page = VStack(spacing: 14) {
+                ForEach([full, reserve, WidgetRoster(utc: true, items: [])], id: \.items.first?.title) { roster in
+                    HStack(spacing: 14) {
+                        self.home(roster, .systemSmall, 170)
+                        self.home(roster, .systemMedium, 364)
+                        VStack(spacing: 14) {
+                            DutyFace(roster: roster, date: evening, family: .accessoryRectangular).frame(width: 172, height: 76)
+                            DutyFace(roster: roster, date: evening, family: .accessoryCircular).frame(width: 76, height: 76).background(.white.opacity(0.2), in: Circle())
+                        }
+                        .environment(\.colorScheme, .dark).foregroundStyle(.white)
+                    }
+                }
+            }
+            .padding(24).background(LinearGradient(colors: [.indigo, .teal, .orange], startPoint: .top, endPoint: .bottom)).environment(\.colorScheme, scheme)
+            let drawer = ImageRenderer(content: page)
+            drawer.scale = 2
+            let picture = XCTAttachment(image: try XCTUnwrap(drawer.uiImage))
+            picture.name = "60 widgets \(scheme == .dark ? "dark" : "light")"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
     }
 }
 

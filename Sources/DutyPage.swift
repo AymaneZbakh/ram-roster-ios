@@ -11,6 +11,8 @@ struct DutyPage: View {
     @Environment(\.dismiss) private var dismiss
     let id: String
     let times: Times
+    /// On the right of an iPad there is nothing to close.
+    var inPane = false
     @State private var extra: Extra?
     @State private var weather: [String: Metar] = [:]
     @AppStorage("ready") private var ready = 50
@@ -44,10 +46,12 @@ struct DutyPage: View {
                 Spacer()
                 Text(dates(duty)).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(.white, in: Circle()).contentShape(Circle())
+                if inPane { Color.clear.frame(width: 46, height: 46) } else {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.headline).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(.white, in: Circle()).contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Close")
                 }
-                .buttonStyle(.plain).accessibilityLabel("Close")
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
@@ -143,13 +147,11 @@ struct DutyPage: View {
         ForEach(crews(duty), id: \.title) { crew in
             Heading(title: "Crew", note: crew.title)
             Card {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .top)], spacing: 14) {
-                    ForEach(crew.mates) { mate in
-                        let isMe = mate.id == store.roster?.crewId
-                        Button { extra = .colleague(mate.name) } label: { MateView(mate: mate, isMe: isMe) }.buttonStyle(.plain).disabled(isMe)
-                    }
+                ForEach(crew.mates) { mate in
+                    let isMe = mate.id == store.roster?.crewId
+                    Button { extra = .colleague(mate.name) } label: { MateView(mate: mate, isMe: isMe) }.buttonStyle(.plain).disabled(isMe)
+                    if mate.id != crew.mates.last?.id { Line() }
                 }
-                .padding(.horizontal, 10).padding(.vertical, 14)
             }
         }
     }
@@ -183,6 +185,7 @@ struct DutyPage: View {
             let mates = flight.crew.enumerated().sorted { (order.firstIndex(of: $0.element.position) ?? 9, $0.offset) < (order.firstIndex(of: $1.element.position) ?? 9, $1.offset) }.map(\.element)
             if let n = found.firstIndex(where: { Set($0.mates) == Set(mates) }) { found[n].title += ", \(flight.number)" } else { found.append((flight.number, mates)) }
         }
+        if found.isEmpty, duty.crew.count > 1 { found.append(("", duty.crew)) }
         return found
     }
 }
@@ -297,28 +300,19 @@ struct WeatherLine: View {
     }
 }
 
+/// One line of the crew: the name, then the position. Pilots stand out.
 struct MateView: View {
     let mate: Mate
     var isMe = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Avatar(text: isMe ? "Me" : mate.initials, red: mate.position == "CDB").padding(.bottom, 6)
-            Text(isMe ? "You" : mate.first).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(mate.role).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+        HStack(spacing: 12) {
+            Text(isMe ? "You" : mate.name).fontWeight(mate.isPilot ? .semibold : .regular).lineLimit(2)
+            Spacer(minLength: 8)
+            Text(mate.role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).opacity(isMe ? 0 : 1).accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isMe ? "You, \(mate.role)" : "\(mate.name), \(mate.role)")
-    }
-}
-
-struct Avatar: View {
-    let text: String
-    var red = false
-
-    var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(red ? Color.white : .primary).frame(width: 48, height: 48).background(red ? Color.brand : .tile, in: Circle())
+        .row()
+        .accessibilityElement(children: .combine)
     }
 }

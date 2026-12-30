@@ -4,13 +4,14 @@ struct RosterPage: View {
     @Environment(RosterStore.self) private var store
     @Binding var month: Month
     let times: Times
+    var side: Side?
     let open: (Sheet) -> Void
     @State private var showPast = false
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
             let now = Now.date, today = times.day(now)
-            ScrollView {
+            Columns(side: side, times: times) { ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ProblemCard(times: times, open: open)
                     WatchCard { open(.watch) }
@@ -30,8 +31,8 @@ struct RosterPage: View {
                 .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
+            .refreshable { await store.refresh() } }
             .background(Color.base)
-            .refreshable { await store.refresh() }
             .pinnedBar { TopBar(month: $month, times: times) }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: showPast)
@@ -51,7 +52,7 @@ struct RosterPage: View {
             let shown = folds && !showPast ? left : rows
             if shown.isEmpty { Text("Nothing in the roster").foregroundStyle(.secondary).row() }
             ForEach(shown) { row in
-                RowView(row: row, isToday: row.days == [today], marks: store.marks) { open(.duty($0)) }
+                RowView(row: row, isToday: row.days == [today], marks: store.marks, chosen: side?.duty) { open(.duty($0)) }
                 if row.id != shown.last?.id { Line() }
             }
         }
@@ -185,7 +186,7 @@ struct BoardingPass: View {
         if duty.allDay { return [("Starts", Times.short(Day(duty.start, .gmt)))] }
         guard let flight = next.flight else { return [("From", times.time(duty.start)), ("To", times.time(duty.end)), ("Length", hm(Int(duty.end.timeIntervalSince(duty.start) / 60)))] }
         let home = duty.flights.last { !$0.cancelled }?.end ?? duty.end, last = times.day(home)
-        return [("Report", times.time(duty.report)), ("Block", hm(flight.block)), ("Aircraft", flight.aircraft.isEmpty ? "–" : flight.aircraft),
+        return [("Report", times.time(duty.report)), ("Block", hm(flight.block)), ("Aircraft", flight.tail.isEmpty ? "–" : flight.tail),
                 ("Back", last == times.day(flight.start) ? times.time(home) : Times.short(last))]
     }
 
@@ -248,6 +249,8 @@ struct RowView: View {
     let row: Row
     var isToday = false
     var marks: [String: String] = [:]
+    /// The duty open on the right of an iPad.
+    var chosen: String?
     let open: (String) -> Void
     @ScaledMetric(relativeTo: .subheadline) private var side = 60
 
@@ -264,6 +267,8 @@ struct RowView: View {
                 ForEach(row.entries, id: \.self) { entry in
                     if let duty = entry.duty {
                         Button { open(duty) } label: { EntryView(entry: entry, mark: marks[entry.key]) }.buttonStyle(.plain)
+                            .background { if duty == chosen { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.brand.opacity(0.1)).padding(.horizontal, -8).padding(.vertical, -6) } }
+                            .accessibilityAddTraits(duty == chosen ? .isSelected : [])
                     } else {
                         EntryView(entry: entry)
                     }

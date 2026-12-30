@@ -8,7 +8,6 @@ struct Mate: Codable, Hashable, Identifiable {
     var position: String
 
     var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
-    var initials: String { "\(first.prefix(1))\(last.prefix(1))".uppercased() }
     var isPilot: Bool { position == "CDB" || position == "OPL" }
 
     var role: String {
@@ -59,6 +58,12 @@ struct Duty: Codable, Hashable, Identifiable {
     var end: Date
     var allDay = false
     var steps: [Step] = []
+    /// RAM's own name for the trip, your position on it, and the words that explain the code.
+    var trip = ""
+    var role = ""
+    var details = ""
+    /// The people of a duty without a flight, such as a simulator.
+    var crew: [Mate] = []
 
     var flights: [Step] { steps.filter { $0.kind == .flight } }
     /// When to be at work: the briefing if there is one, or else the start of the duty.
@@ -123,6 +128,14 @@ private func times(_ json: [String: Any]) -> (start: Date, end: Date)? {
     return (start, max(start, portalDate(json["endTime"]) ?? start.addingTimeInterval(minutes * 60)))
 }
 
+private func people(_ json: [String: Any]) -> [Mate] {
+    (json["assignedCrew"] as? [[String: Any]] ?? []).map {
+        let position = $0["position"]
+        return Mate(id: text($0["crewId"]), first: text($0["givenNames"]).capitalized, last: text($0["surname"]).capitalized,
+                    position: (text((position as? [String: Any])?["id"] ?? position)).uppercased())
+    }
+}
+
 private extension Duty {
     init?(_ json: [String: Any]) {
         guard let span = times(json) ?? Duty.span(of: json) else { return nil }
@@ -134,6 +147,8 @@ private extension Duty {
         let codes = ([json] + parts).compactMap { $0["activityCode"] as? [String: Any] }
         code = text(codes.first?["id"]).uppercased()
         let description = text(codes.first?["description"])
+        let name = json["key"] as? [String: Any]
+        (trip, role, details) = (text(name?["name"]), text(name?["role"]).uppercased(), description)
         let groups = codes.map { text($0["group"]).uppercased() }
         let trains = ([json] + parts).contains { $0["isTraining"] as? Bool == true }
         let waits = parts.contains { $0["isStandby"] as? Bool == true }
@@ -167,6 +182,11 @@ private extension Duty {
         case .other: title = description.isEmpty ? (code.isEmpty ? "Duty" : code) : description.sentence
         }
 
+        if kind != .flight {
+            let everyone = ([json] + parts + parts.flatMap { $0["activities"] as? [[String: Any]] ?? [] }).flatMap(people)
+            crew = everyone.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        }
+
         allDay = steps.isEmpty && (json["isWholeDayActivity"] as? Bool == true || end.timeIntervalSince(start) >= 1439 * 60)
         let first = steps.first { $0.kind == .flight }
         id = first?.key ?? "\(code.isEmpty ? title : code)-\(Day(start, .gmt).name)"
@@ -189,12 +209,12 @@ private extension Step {
 
         let role = json["role"] as? [String: Any]
         passenger = role?["isPassive"] as? Bool == true || text(role?["id"]) == "DH"
-        crew = (json["assignedCrew"] as? [[String: Any]] ?? []).map {
-            let position = $0["position"]
-            return Mate(id: text($0["crewId"]), first: text($0["givenNames"]).capitalized, last: text($0["surname"]).capitalized,
-                        position: (text((position as? [String: Any])?["id"] ?? position)).uppercased())
+        crew = people(json)
+        if let place = json["hotel"] as? [String: Any] {
+            // "CREW HOTEL PARIS" reads better as "Crew Hotel Paris". A name with small letters stays as RAM wrote it.
+            hotel = text(place["name"])
+            if hotel == hotel.uppercased() { hotel = hotel.capitalized }
         }
-        if let place = json["hotel"] as? [String: Any] { hotel = text(place["name"]).capitalized }
         if let activity = json["activityCode"] as? [String: Any] { label = text(activity["description"]).sentence }
 
         if kind == .flight {

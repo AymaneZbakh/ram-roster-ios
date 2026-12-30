@@ -25,6 +25,8 @@ extension Color {
     static let amberText = pair(0x7A4F00, 0xF2B544)
     static let violetCard = pair(0xEAE2FA, 0x2E2447)
     static let violetText = pair(0x5B33A6, 0xC4AEF5)
+    /// Ma Paie's green check mark.
+    static let leaf = pair(0x1D7D46, 0x5CC489)
     static let seaCard = pair(0xDDEAF9, 0x15293F)
     static let seaText = pair(0x17559C, 0x8FC1F7)
 }
