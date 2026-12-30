@@ -23,7 +23,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UIAppFonts: [Montserrat-ExtraBold.ttf, Montserrat-Medium.ttf]
+        UIAppFonts: [Montserrat-ExtraBold.ttf, Montserrat-Bold.ttf, Montserrat-Medium.ttf]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch, location]
@@ -56,7 +56,7 @@ targets:
         CFBundleDisplayName: Roster
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UIAppFonts: [Montserrat-ExtraBold.ttf]
+        UIAppFonts: [Montserrat-ExtraBold.ttf, Montserrat-Bold.ttf]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

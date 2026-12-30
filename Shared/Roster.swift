@@ -8,15 +8,12 @@ struct Mate: Codable, Hashable, Identifiable {
     var position: String
 
     var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
-    var isPilot: Bool { position == "CDB" || position == "OPL" }
+    var isPilot: Bool { ["CDB", "OPL", "FO"].contains(position) }
 
     var role: String {
         switch position {
-        case "CDB": "Captain"
-        case "OPL": "First officer"
+        case "OPL": "FO"
         case "EF": "Examiner"
-        case "CC": "Purser"
-        case "CA": "Cabin crew"
         case "DH": "Passenger"
         default: position
         }

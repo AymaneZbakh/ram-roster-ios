@@ -116,7 +116,7 @@ struct DutyFace: View {
         }
     }
 
-    /// The time to be there, very big.
+    /// The time to be there, very big, and for that a little thinner than the other letters.
     private func small(_ duty: DutyNow) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
@@ -129,7 +129,7 @@ struct DutyFace: View {
                 WaitPill(text: duty.wait, size: 12)
             }
             Spacer(minLength: 0)
-            Text(duty.time).font(.block(44)).tracking(-1.5).minimumScaleFactor(0.4)
+            Text(duty.time).font(.custom("Montserrat-Bold", fixedSize: 44)).tracking(-1.5).minimumScaleFactor(0.4)
             Spacer(minLength: 0)
             if duty.isFlight {
                 HStack(spacing: 5) {

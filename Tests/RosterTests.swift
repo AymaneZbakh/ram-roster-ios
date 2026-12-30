@@ -30,7 +30,7 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(trip.destination, "CDG")
         XCTAssertEqual(trip.steps[1].crew.map(\.name), ["Youssef Alami", "Nadia Bennis", "Karim Tazi", "Lina Fassi", "Sami Testeur"])
         XCTAssertEqual([trip.steps[2].hotel, roster.duties[0].steps[2].hotel], ["Hotel Test CR7 - COCKPIT CREW BOOKING", "Crew Hotel Paris"])
-        XCTAssertEqual(roster.duties[9].crew.map { "\($0.name), \($0.role)" }, ["Reda Lahlou, Examiner", "Youssef Alami, Captain", "Sami Testeur, First officer"])
+        XCTAssertEqual(roster.duties[9].crew.map { "\($0.name), \($0.role)" }, ["Reda Lahlou, Examiner", "Youssef Alami, CDB", "Sami Testeur, FO"])
         XCTAssertEqual(roster.duties[6].crew.map(\.name), ["Omar Idrissi", "Hicham Sefrioui", "Sara Kettani", "Sami Testeur"])
         XCTAssertEqual(roster.duties[2].crew, [])
         XCTAssertEqual(Set(roster.duties.map(\.id)).count, 14)
@@ -59,7 +59,7 @@ final class RosterTests: XCTestCase {
         let idrissi = #"{"crewId":7005,"givenNames":"OMAR","surname":"IDRISSI"#
         let reserve = try made(#"{"type":"trip","standbyGroup":{"members":[\#(idrissi)"},{"crewId":7008,"givenNames":"HICHAM","surname":"SEFRIOUI","position":{"id":"OPL"}}]},"activities":[{"type":"ground-task","isStandby":true,"startTime":"2026-12-19T00:00:00Z","endTime":"2026-12-19T06:00:00Z","activityCode":{"id":"RV7","description":"RESERVE 7"},"otherCrew":[\#(idrissi)","position":"CDB"}]}]}"#).duties[0]
         XCTAssertEqual(reserve.title, "Reserve 7")
-        XCTAssertEqual(Set(reserve.crew.map { "\($0.name), \($0.role)" }), ["Omar Idrissi, Captain", "Hicham Sefrioui, First officer"])
+        XCTAssertEqual(Set(reserve.crew.map { "\($0.name), \($0.role)" }), ["Omar Idrissi, CDB", "Hicham Sefrioui, FO"])
         XCTAssertEqual(reserve.crew.count, 2)
     }
 
@@ -77,7 +77,7 @@ final class RosterTests: XCTestCase {
     }
 
     func testTheCardHasItsFont() {
-        for name in ["Montserrat-ExtraBold", "Montserrat-Medium"] { XCTAssertNotNil(UIFont(name: name, size: 20), name) }
+        for name in ["Montserrat-ExtraBold", "Montserrat-Bold", "Montserrat-Medium"] { XCTAssertNotNil(UIFont(name: name, size: 20), name) }
     }
 
     func testRefusesWhatIsNotARoster() {
@@ -254,7 +254,7 @@ final class IdeasTests: XCTestCase {
         let alami = try XCTUnwrap(all.first { $0.mate.last == "Alami" }), idrissi = try XCTUnwrap(all.first { $0.mate.last == "Idrissi" })
         XCTAssertEqual([alami.flown, idrissi.flown], [4, 2])
         XCTAssertEqual([alami.next?.number, idrissi.next?.number], ["AT 760", "AT 832"])
-        XCTAssertEqual(alami.mate.role, "Captain")
+        XCTAssertEqual(alami.mate.role, "CDB")
     }
 
     /// The same words as in the calendar of Roster-import.

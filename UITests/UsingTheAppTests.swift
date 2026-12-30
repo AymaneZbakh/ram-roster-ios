@@ -180,7 +180,7 @@ final class UsingTheAppTests: AppCase {
         app.swipeUp()
         sleep(1)
         see("Youssef Alami")
-        see("First officer")
+        see("FO")
         picture("08 duty lower")
         app.swipeDown()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wake up'")).firstMatch.tap()
@@ -242,11 +242,11 @@ final class UsingTheAppTests: AppCase {
             sleep(2)
         }
         open("Reserve 3")
-        for words in ["On reserve with you", "Omar Idrissi", "Hicham Sefrioui", "First officer", "Sara Kettani"] { see(words) }
+        for words in ["On reserve with you", "Omar Idrissi", "Hicham Sefrioui", "FO", "Sara Kettani"] { see(words) }
         picture("29 reserve")
         close()
         open("Simulator")
-        for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "Captain"] { see(words) }
+        for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "CDB"] { see(words) }
         picture("30 simulator")
     }
 

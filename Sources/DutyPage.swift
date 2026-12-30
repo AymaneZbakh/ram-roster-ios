@@ -186,7 +186,7 @@ struct DutyPage: View {
 
     /// Flights with the same people share one card.
     private func crews(_ duty: Duty) -> [(title: String, mates: [Mate])] {
-        let order = ["CDB", "OPL", "EF", "CC", "CA"], me = store.roster?.crewId
+        let order = ["CDB", "OPL", "FO", "EF", "CC", "CA"], me = store.roster?.crewId
         func sorted(_ crew: [Mate]) -> [Mate] {
             crew.enumerated().sorted { (order.firstIndex(of: $0.element.position) ?? 9, $0.offset) < (order.firstIndex(of: $1.element.position) ?? 9, $1.offset) }.map(\.element)
         }
