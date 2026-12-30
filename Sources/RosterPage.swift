@@ -102,6 +102,11 @@ struct RosterPage: View {
     }
 }
 
+extension Font {
+    /// The letters of the red card: Montserrat, very bold for what matters, lighter for the rest. The other pages use Apple's font.
+    static func card(_ size: CGFloat, _ style: Font.TextStyle, bold: Bool = true) -> Font { .custom(bold ? "Montserrat-ExtraBold" : "Montserrat-Medium", size: size, relativeTo: style) }
+}
+
 /// The next duty as a red boarding pass.
 struct BoardingPass: View {
     let next: Next
@@ -131,12 +136,12 @@ struct BoardingPass: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(next.flight.map { "\(day), \($0.number)" } ?? day).font(.subheadline.weight(.semibold))
+                    Text(next.flight.map { "\(day), \($0.number)" } ?? day).font(.card(15, .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
-                    Text(wait).contentTransition(.numericText()).animation(.snappy, value: wait).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).padding(.horizontal, 12).padding(.vertical, 5).background(.white, in: Capsule())
+                    Text(wait).contentTransition(.numericText()).animation(.snappy, value: wait).font(.card(14, .subheadline)).lineLimit(1).fixedSize().foregroundStyle(Color.brand).padding(.horizontal, 12).padding(.vertical, 5).background(.white, in: Capsule())
                 }
                 if let flight = next.flight { route(flight) } else {
-                    Text(duty.title).font(.system(size: 38, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(duty.title).font(.card(34, .largeTitle)).lineLimit(2).minimumScaleFactor(0.6)
                 }
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 14)
@@ -146,8 +151,8 @@ struct BoardingPass: View {
                 ForEach(facts.indices, id: \.self) { n in
                     if n > 0 { Spacer(minLength: 6) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(facts[n].0).font(.footnote).foregroundStyle(Color.rose)
-                        Text(facts[n].1).font(.headline)
+                        Text(facts[n].0).font(.card(12.5, .footnote, bold: false)).foregroundStyle(Color.rose)
+                        Text(facts[n].1).font(.card(16, .headline))
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -167,13 +172,13 @@ struct BoardingPass: View {
                 RouteArc(progress: flight.progress(now), small: true).frame(height: 38).padding(.bottom, 4)
                 Text(flight.to).fixedSize()
             }
-            .font(.system(size: 46, weight: .semibold)).tracking(-1.5)
+            .font(.custom("Montserrat-ExtraBold", fixedSize: 42)).tracking(-1.5)
             HStack(alignment: .firstTextBaseline) {
-                Text("\(Text(times.time(flight.start)).font(.title3.weight(.semibold)).foregroundStyle(.white)) \(Airports.city(flight.from))")
+                Text("\(Text(times.time(flight.start)).font(.card(20, .title3)).foregroundStyle(.white)) \(Airports.city(flight.from))")
                 Spacer()
-                Text("\(Airports.city(flight.to)) \(Text(times.time(flight.end)).font(.title3.weight(.semibold)).foregroundStyle(.white))")
+                Text("\(Airports.city(flight.to)) \(Text(times.time(flight.end)).font(.card(20, .title3)).foregroundStyle(.white))")
             }
-            .font(.subheadline).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
+            .font(.card(14, .subheadline, bold: false)).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 

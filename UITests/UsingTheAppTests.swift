@@ -56,6 +56,9 @@ class AppCase: XCTestCase {
         button.tap()
     }
 
+    /// iOS asks about notifications once for an installed app, so only the first test of a run sees the question.
+    private static var hasAsked = false
+
     /// Live watch is offered once, after the first sign-in. iOS asks about notifications after the choice, not before.
     func answerTheOffer(_ choice: String = "Not now", picture name: String? = nil) {
         notNow()
@@ -65,8 +68,9 @@ class AppCase: XCTestCase {
         if let name { picture(name) }
         app.buttons[choice].tap()
         // iOS may lay "Save Password?" over the page. The first touch then only closes that.
-        for _ in 0..<3 where !phone.buttons["Allow"].waitForExistence(timeout: 6) && app.buttons[choice].exists { app.buttons[choice].tap() }
-        allow("Allow")
+        for _ in 0..<3 where !phone.buttons["Allow"].waitForExistence(timeout: Self.hasAsked ? 3 : 6) && app.buttons[choice].exists { app.buttons[choice].tap() }
+        if !Self.hasAsked || phone.buttons["Allow"].exists { allow("Allow") }
+        Self.hasAsked = true
     }
 
     /// iOS may offer to save the password.

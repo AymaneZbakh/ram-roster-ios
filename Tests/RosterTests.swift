@@ -76,6 +76,10 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(now.changes(since: opened, now: evening), [])
     }
 
+    func testTheCardHasItsFont() {
+        for name in ["Montserrat-ExtraBold", "Montserrat-Medium"] { XCTAssertNotNil(UIFont(name: name, size: 20), name) }
+    }
+
     func testRefusesWhatIsNotARoster() {
         for text in ["", "<html>", #"{"error":"maintenance"}"#, #"{"entity":{}}"#, "[]"] { XCTAssertThrowsError(try Roster(portal: Data(text.utf8)), text) }
     }

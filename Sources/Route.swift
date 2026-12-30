@@ -43,7 +43,7 @@ struct RouteArc: View {
     private var target: Double { progress ?? 0.5 }
 
     var body: some View {
-        let dot: CGFloat = small ? 7 : 12, plane: CGFloat = small ? 19 : 28, width: CGFloat = small ? 2 : 2.5
+        let dot: CGFloat = small ? 7 : 12, plane: CGFloat = small ? 19 : 28, width: CGFloat = small ? 2.4 : 2.5
         GeometryReader { geo in
             let curve = Curve(size: geo.size, dot: dot, plane: plane)
             // The line stops short of the plane on both sides.

@@ -274,5 +274,7 @@ struct GlassSwitch<Value: Hashable>: View {
         .padding(4)
         .glass(Capsule(), interactive: true)
         .sensoryFeedback(.selection, trigger: selection)
+        // A name given to the whole switch must not replace the names of the choices.
+        .accessibilityElement(children: .contain)
     }
 }
