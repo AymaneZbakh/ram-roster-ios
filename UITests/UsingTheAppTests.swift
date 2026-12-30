@@ -64,6 +64,8 @@ class AppCase: XCTestCase {
         sleep(1)
         if let name { picture(name) }
         app.buttons[choice].tap()
+        // iOS may lay "Save Password?" over the page. The first touch then only closes that.
+        for _ in 0..<3 where !phone.buttons["Allow"].waitForExistence(timeout: 6) && app.buttons[choice].exists { app.buttons[choice].tap() }
         allow("Allow")
     }
 
@@ -307,7 +309,11 @@ final class UsingTheAppTests: AppCase {
         XCTAssertEqual(portal("mode=code")["tries"] as? Int, 1)
         app.buttons["Continue on RAM's page"].tap()
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.textFields.firstMatch.waitForExistence(timeout: 20))
+        // The first web page on a test Mac takes its time.
+        if !web.textFields.firstMatch.waitForExistence(timeout: 90) {
+            picture("RAM's page")
+            XCTFail("RAM's page did not open")
+        }
         web.textFields.firstMatch.tap()
         web.textFields.firstMatch.typeText("sami")
         web.secureTextFields.firstMatch.tap()

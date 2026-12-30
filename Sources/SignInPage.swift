@@ -77,6 +77,10 @@ private struct Field52: ViewModifier {
 struct RamPage: View {
     @Environment(RosterStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var state = PageState.loading
+    @State private var tries = 0
+
+    enum PageState { case loading, shown, failed }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -86,9 +90,26 @@ struct RamPage: View {
                 RoundButton(icon: "xmark", label: "Close") { dismiss() }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            RamWeb(site: .current) { cookies in
+            RamWeb(site: .current, state: $state) { cookies in
                 dismiss()
                 Task { await store.resume(with: cookies) }
+            }
+            .id(tries)
+            .overlay {
+                switch state {
+                case .shown: EmptyView()
+                case .loading: ProgressView("Opening RAM's page").frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.base)
+                case .failed:
+                    VStack(spacing: 16) {
+                        Text("RAM's page did not open").font(.headline)
+                        Text("Check your connection, then try again.").font(.subheadline).foregroundStyle(.secondary)
+                        Button {
+                            state = .loading
+                            tries += 1
+                        } label: { RedLabel(text: "Try again") }.buttonStyle(.plain).frame(maxWidth: 220)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.base)
+                }
             }
         }
         .background(Color.base)
@@ -97,9 +118,10 @@ struct RamPage: View {
 
 private struct RamWeb: UIViewRepresentable {
     let site: Site
+    @Binding var state: RamPage.PageState
     let done: ([HTTPCookie]) -> Void
 
-    func makeCoordinator() -> Guide { Guide(site: site, done: done) }
+    func makeCoordinator() -> Guide { Guide(site: site, tell: { state = $0 }, done: done) }
 
     func makeUIView(context: Context) -> WKWebView {
         let setup = WKWebViewConfiguration()
@@ -114,12 +136,19 @@ private struct RamWeb: UIViewRepresentable {
 
     final class Guide: NSObject, WKNavigationDelegate {
         let site: Site
+        let tell: (RamPage.PageState) -> Void
         let done: ([HTTPCookie]) -> Void
         private var finished = false
 
-        init(site: Site, done: @escaping ([HTTPCookie]) -> Void) { (self.site, self.done) = (site, done) }
+        init(site: Site, tell: @escaping (RamPage.PageState) -> Void, done: @escaping ([HTTPCookie]) -> Void) { (self.site, self.tell, self.done) = (site, tell, done) }
+
+        func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            // A page that hands over to the next one cancels itself: that is not a failure.
+            if (error as? URLError)?.code != .cancelled { tell(.failed) }
+        }
 
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+            tell(.shown)
             guard !finished, site.isPortal(view.url) else { return }
             // The page that passes you on to the sign-in also belongs to the portal: it does not count.
             view.evaluateJavaScript("!document.querySelector('input[name=SAMLRequest],input[name=SAMLResponse]')") { [weak self] arrived, _ in
