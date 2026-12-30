@@ -60,7 +60,7 @@ struct RouteArc: View {
                         .stroke(trail, style: StrokeStyle(lineWidth: width, lineCap: .round))
                     Circle().fill(.white).frame(width: dot, height: dot).position(curve.point(0))
                     Circle().fill(.white).frame(width: dot, height: dot).position(curve.point(1))
-                    Image(systemName: "airplane").font(.system(size: plane)).offset(y: sway).modifier(OnCurve(place: place, curve: curve))
+                    Image(systemName: "airplane").font(.system(size: plane)).shadow(color: Color(red: 0.25, green: 0, blue: 0.06).opacity(0.5), radius: 3, y: 4).offset(y: sway).modifier(OnCurve(place: place, curve: curve))
                 }
             }
         }

@@ -233,7 +233,7 @@ struct StepView: View {
 
     private var dot: Color {
         if let color { return color }
-        switch step.kind {
+        return switch step.kind {
         case .flight: .brand
         case .layover: .sea
         case .report, .debrief: .quiet

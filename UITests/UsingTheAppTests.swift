@@ -284,6 +284,11 @@ final class UsingTheAppTests: AppCase {
             usleep(400_000)
         }
         XCTAssertEqual(Set(looks).count, 5, "The red card stands still")
+        XCUIDevice.shared.appearance = .dark
+        sleep(3)
+        picture("27b red card, dark")
+        XCUIDevice.shared.appearance = .light
+        sleep(2)
         pass.tap()
         picture("28 duty opening")
         see("AT 760 to CDG")

@@ -77,7 +77,7 @@ final class RosterTests: XCTestCase {
     }
 
     func testTheCardHasItsFont() {
-        for name in ["Montserrat-ExtraBold", "Montserrat-Bold", "Montserrat-Medium"] { XCTAssertNotNil(UIFont(name: name, size: 20), name) }
+        for name in ["Montserrat-ExtraBold", "Montserrat-Bold", "Montserrat-SemiBold", "Montserrat-Medium"] { XCTAssertNotNil(UIFont(name: name, size: 20), name) }
     }
 
     func testRefusesWhatIsNotARoster() {

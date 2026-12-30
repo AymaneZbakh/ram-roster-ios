@@ -23,7 +23,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UIAppFonts: [Montserrat-ExtraBold.ttf, Montserrat-Bold.ttf, Montserrat-Medium.ttf]
+        UIAppFonts: [Montserrat-ExtraBold.ttf, Montserrat-Bold.ttf, Montserrat-SemiBold.ttf, Montserrat-Medium.ttf]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch, location]

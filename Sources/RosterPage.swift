@@ -103,8 +103,13 @@ struct RosterPage: View {
 }
 
 extension Font {
-    /// The letters of the red card: Montserrat, very bold for what matters, lighter for the rest. The other pages use Apple's font.
-    static func card(_ size: CGFloat, _ style: Font.TextStyle, bold: Bool = true) -> Font { .custom(bold ? "Montserrat-ExtraBold" : "Montserrat-Medium", size: size, relativeTo: style) }
+    /// The letters of the red card: Montserrat, half bold, and lighter for the small words. Only the two cities are very bold. The other pages use Apple's font.
+    static func card(_ size: CGFloat, _ style: Font.TextStyle, bold: Bool = true) -> Font { .custom(bold ? "Montserrat-SemiBold" : "Montserrat-Medium", size: size, relativeTo: style) }
+}
+
+private extension Color {
+    /// The shadows on and under the red card: a very dark red, softer to the eye than black.
+    static let depth = Color(red: 0.25, green: 0, blue: 0.06)
 }
 
 /// The next duty as a red boarding pass.
@@ -112,6 +117,7 @@ struct BoardingPass: View {
     let next: Next
     let now: Date
     let times: Times
+    @Environment(\.colorScheme) private var scheme
 
     private var duty: Duty { next.duty }
 
@@ -136,12 +142,12 @@ struct BoardingPass: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(next.flight.map { "\(day), \($0.number)" } ?? day).font(.card(15, .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(next.flight.map { "\(day), \($0.number)" } ?? day).font(.card(13.5, .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
-                    Text(wait).contentTransition(.numericText()).animation(.snappy, value: wait).font(.card(14, .subheadline)).lineLimit(1).fixedSize().foregroundStyle(Color.brand).padding(.horizontal, 12).padding(.vertical, 5).background(.white, in: Capsule())
+                    Text(wait).contentTransition(.numericText()).animation(.snappy, value: wait).font(.card(12.5, .subheadline)).lineLimit(1).fixedSize().foregroundStyle(Color.brand).padding(.horizontal, 11).padding(.vertical, 5).background { Capsule().fill(.white).shadow(color: .depth.opacity(0.35), radius: 5, y: 3) }
                 }
                 if let flight = next.flight { route(flight) } else {
-                    Text(duty.title).font(.card(34, .largeTitle)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(duty.title).font(.custom("Montserrat-ExtraBold", size: 34, relativeTo: .largeTitle)).shadow(color: .depth.opacity(0.45), radius: 5, y: 3).lineLimit(2).minimumScaleFactor(0.6)
                 }
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 14)
@@ -151,8 +157,8 @@ struct BoardingPass: View {
                 ForEach(facts.indices, id: \.self) { n in
                     if n > 0 { Spacer(minLength: 6) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(facts[n].0).font(.card(12.5, .footnote, bold: false)).foregroundStyle(Color.rose)
-                        Text(facts[n].1).font(.card(16, .headline))
+                        Text(facts[n].0).font(.card(11.5, .footnote, bold: false)).foregroundStyle(Color.rose)
+                        Text(facts[n].1).font(.card(14, .headline))
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -162,23 +168,29 @@ struct BoardingPass: View {
         .foregroundStyle(.white)
         .background { RedLight() }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        // The shadow belongs to a still shape under the card, so the moving light does not draw it again and again.
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.brand)
+                .shadow(color: scheme == .dark ? .brand.opacity(0.4) : .depth.opacity(0.16), radius: 3, y: 2)
+                .shadow(color: scheme == .dark ? .brand.opacity(0.35) : .depth.opacity(0.38), radius: 16, y: 11)
+        }
         .accessibilityElement(children: .combine)
     }
 
     private func route(_ flight: Step) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(flight.from).fixedSize()
+                Text(flight.from).fixedSize().shadow(color: .depth.opacity(0.45), radius: 5, y: 3)
                 RouteArc(progress: flight.progress(now), small: true).frame(height: 38).padding(.bottom, 4)
-                Text(flight.to).fixedSize()
+                Text(flight.to).fixedSize().shadow(color: .depth.opacity(0.45), radius: 5, y: 3)
             }
             .font(.custom("Montserrat-ExtraBold", fixedSize: 42)).tracking(-1.5)
             HStack(alignment: .firstTextBaseline) {
-                Text("\(Text(times.time(flight.start)).font(.card(20, .title3)).foregroundStyle(.white)) \(Airports.city(flight.from))")
+                Text("\(Text(times.time(flight.start)).font(.card(17, .title3)).foregroundStyle(.white)) \(Airports.city(flight.from))")
                 Spacer()
-                Text("\(Airports.city(flight.to)) \(Text(times.time(flight.end)).font(.card(20, .title3)).foregroundStyle(.white))")
+                Text("\(Airports.city(flight.to)) \(Text(times.time(flight.end)).font(.card(17, .title3)).foregroundStyle(.white))")
             }
-            .font(.card(14, .subheadline, bold: false)).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
+            .font(.card(13, .subheadline, bold: false)).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
@@ -196,7 +208,7 @@ struct BoardingPass: View {
             p.move(to: CGPoint(x: 0, y: 1))
             p.addLine(to: CGPoint(x: 2000, y: 1))
         }
-        .stroke(Color.rose, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
+        .stroke(Color.rose, style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
         .frame(height: 2).clipped().padding(.horizontal, 14)
         .accessibilityHidden(true)
     }
