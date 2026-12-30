@@ -425,7 +425,9 @@ final class LiveWatchTests: AppCase {
 
         XCUIDevice.shared.press(.home)
         sleep(20)
-        XCTAssertEqual(app.state, .runningBackground, "Live watch must keep the closed app awake")
+        XCTAssertTrue(phone.icons["Roster"].firstMatch.isHittable, "The Home Screen is not in front")
+        // Xcode may still call an app that uses the location "in front". Asleep or stopped would be wrong.
+        XCTAssertFalse([.notRunning, .runningBackgroundSuspended].contains(app.state), "Live watch must keep the closed app awake")
         portal("version=changed")
         let start = Date()
         let alert = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2 roster changes'")).firstMatch
