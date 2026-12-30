@@ -80,6 +80,8 @@ struct Times: Equatable {
     static func long(_ day: Day) -> String { write(day.noon, "EEEE d", .gmt) }
     /// "Tue 15 Dec"
     static func dated(_ day: Day) -> String { write(day.noon, "EEE d MMM", .gmt) }
+    /// "15 Dec"
+    static func brief(_ day: Day) -> String { write(day.noon, "d MMM", .gmt) }
     /// "15 December"
     static func full(_ day: Day) -> String { write(day.noon, "d MMMM", .gmt) }
     /// "December 2026"
@@ -120,8 +122,18 @@ func until(_ date: Date, from now: Date, exact: Bool = true) -> String {
     if minutes < 1 { return "now" }
     if minutes < 60 { return "in \(minutes) min" }
     if exact, minutes < 600, minutes % 60 > 0 { return "in \(minutes / 60) h \(minutes % 60) min" }
-    if minutes < 36 * 60 { return "in \((minutes + 30) / 60) h" }
+    // Up to 48 hours in hours: "in 2 days" next to "Tomorrow" would be confusing.
+    if minutes < 48 * 60 { return "in \((minutes + 30) / 60) h" }
     return "in \(Int((Double(minutes) / 1440).rounded())) days"
+}
+
+/// "1d 13h 57m", for the Lock Screen.
+func countdown(to date: Date, from now: Date, minutes: Bool = true) -> String {
+    let total = max(0, Int((date.timeIntervalSince(now) / 60).rounded(.up))), days = total / 1440, hours = total % 1440 / 60
+    var parts = days > 0 ? ["\(days)d"] : []
+    if total >= 60 { parts.append("\(hours)h") }
+    if minutes || total < 60 { parts.append("\(total % 60)m") }
+    return parts.joined(separator: " ")
 }
 
 /// How long ago: "just now", "5 min ago", "2 h ago", "3 days ago".

@@ -16,6 +16,8 @@ struct RosterWidgets: WidgetBundle {
 struct DutyEntry: TimelineEntry {
     var date: Date
     var roster: WidgetRoster?
+    /// The next picture follows within a minute.
+    var exact = true
 }
 
 struct DutyProvider: TimelineProvider {
@@ -31,6 +33,13 @@ struct DutyProvider: TimelineProvider {
     /// One picture per hour for "in 14 h", one every five minutes in the last hour before report, departure and landing, and the plane moves every ten minutes.
     func getTimeline(in context: Context, completion: @escaping (Timeline<DutyEntry>) -> Void) {
         let now = Date.now, roster = WidgetRoster.read(), end = now.addingTimeInterval(24 * 3600)
+        if context.family == .accessoryRectangular {
+            // The Lock Screen counts down minute by minute. New pictures are asked for before these run out; if iOS is late, it goes on without the minutes.
+            let minute = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60 + 60)
+            let soon = (0..<180).map { DutyEntry(date: minute.addingTimeInterval(Double($0) * 60), roster: roster) }
+            let later = (0..<84).map { DutyEntry(date: minute.addingTimeInterval(Double(180 + $0 * 15) * 60), roster: roster, exact: false) }
+            return completion(Timeline(entries: [DutyEntry(date: now, roster: roster)] + soon + later, policy: .after(minute.addingTimeInterval(165 * 60))))
+        }
         var dates = (0..<24).map { now.addingTimeInterval(Double($0) * 3600) }
         for item in roster?.items.prefix(3) ?? [] where item.report < end {
             for moment in Set([item.report, item.start, item.end]) { dates += (0...12).map { moment.addingTimeInterval(Double($0) * -300) } }
@@ -67,7 +76,7 @@ struct DutyWidgetView: View {
     let entry: DutyEntry
 
     var body: some View {
-        DutyFace(roster: entry.roster, date: entry.date, family: family)
+        DutyFace(roster: entry.roster, date: entry.date, family: family, exact: entry.exact)
             .containerBackground(for: .widget) { GlassBack() }
             .widgetURL(URL(string: "ramroster://next"))
     }

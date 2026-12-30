@@ -39,13 +39,17 @@ struct DutyNow {
     /// The Lock Screen has room for one time: take-off, then landing.
     var lockTime: Date { date < item.start ? item.start : item.end }
     var lockClock: String { allDay ? "All day" : times.time(lockTime) }
-    /// "Thu 31 Dec, 08:00"
-    var lockWhen: String {
-        if allDay { return "\(Times.dated(first)), all day" }
-        return "\(Times.dated(times.day(lockTime))), \(date < item.start ? "" : isFlight ? "lands " : "until ")\(lockClock)"
+    /// "TODAY", "TMRW" or "FRI", then "LANDS" once the flight has begun.
+    var tag: String {
+        if !allDay, date >= item.start { return isFlight ? "LANDS" : "ENDS" }
+        return days <= 0 ? "TODAY" : days == 1 ? "TMRW" : Times.short(first).prefix(3).uppercased()
     }
-    /// "in 15 h", until take-off and not until report.
-    var lockWait: String { allDay ? wait : until(lockTime, from: date, exact: false) }
+    /// "31 Dec, 16:00 UTC"
+    var lockDate: String {
+        if allDay { return Times.brief(first) }
+        let clock = isFlight || date >= item.start ? lockClock : times.span(item.start, item.end)
+        return "\(Times.brief(times.day(lockTime))), \(clock)\(times.isUTC ? " UTC" : "")"
+    }
 
     /// The small line under the route.
     var detail: String {
@@ -63,6 +67,8 @@ struct DutyFace: View {
     let roster: WidgetRoster?
     let date: Date
     let family: WidgetFamily
+    /// Whether this picture is replaced within a minute. If not, the countdown leaves the minutes out.
+    var exact = true
 
     var body: some View {
         if let item = roster?.next(date) { filled(DutyNow(item: item, date: date, times: Times(utc: roster?.utc ?? true))) } else if family == .accessoryCircular {
@@ -94,20 +100,15 @@ struct DutyFace: View {
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(duty.route).font(.headline).widgetAccentable()
-                if duty.isFlight { Text(duty.item.number) }
-                // Date, take-off and countdown on one line, or the countdown on a line of its own.
-                ViewThatFits(in: .horizontal) {
-                    Text("\(duty.lockWhen), \(duty.lockWait)")
-                    Text("\(duty.lockWhen), \(duty.lockWait)").font(.system(size: 11))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(duty.lockWhen)
-                        Text(duty.lockWait)
-                    }
+                Text(duty.route).font(.system(size: 14, weight: .bold)).widgetAccentable()
+                Text("\(duty.tag)  \(duty.allDay ? "all day" : countdown(to: duty.lockTime, from: date, minutes: exact))").font(.system(size: 13, weight: .semibold))
+                Group {
+                    if duty.isFlight { Text(duty.item.number.replacing(" ", with: "")) }
+                    Text(duty.lockDate)
                 }
-                .fontWeight(.semibold)
+                .font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            .font(.caption).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
+            .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
         case .systemSmall: small(duty)
         default: wide(duty)
         }

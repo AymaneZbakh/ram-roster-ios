@@ -337,18 +337,20 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual([before.name, before.time, before.wait, before.detail], ["Report", "07:00", "in 14 h", "Tomorrow, dep. 08:00"])
         XCTAssertEqual(before.done, 10.0 / 24, accuracy: 0.001)
         XCTAssertEqual(before.place, 0.5)
-        XCTAssertEqual([before.lockWhen, before.lockWait], ["Tue 15 Dec, 08:00", "in 15 h"], "The Lock Screen counts to take-off")
+        XCTAssertEqual([before.tag, countdown(to: before.lockTime, from: evening), before.lockDate], ["TMRW", "15h 0m", "15 Dec, 08:00 UTC"], "The Lock Screen counts to take-off")
         let reported = try at("2026-12-15T07:30")
         XCTAssertEqual([reported.name, reported.time, reported.wait, reported.detail], ["Departure", "08:00", "in 30 min", "AT 760, lands 11:05"])
         XCTAssertEqual(reported.done, 0.5, accuracy: 0.001)
         let flying = try at("2026-12-15T09:32")
         XCTAssertEqual([flying.name, flying.time], ["Arrival", "11:05"])
         XCTAssertEqual(flying.place, 0.497, accuracy: 0.001)
-        XCTAssertEqual(flying.lockWhen, "Tue 15 Dec, lands 11:05")
+        XCTAssertEqual([flying.tag, countdown(to: flying.lockTime, from: flying.date), flying.lockDate], ["LANDS", "1h 33m", "15 Dec, 11:05 UTC"])
+        let now = date("2026-12-30T02:03"), leaves = date("2026-12-31T16:00")
+        XCTAssertEqual([countdown(to: leaves, from: now), countdown(to: leaves, from: now, minutes: false), until(leaves, from: now)], ["1d 13h 57m", "1d 13h", "in 38 h"])
         let layover = try at("2026-12-15T20:00")
         XCTAssertEqual([layover.route, layover.name, layover.time], ["CDG → CMN", "Report", "07:00"])
         let whole = DutyNow(item: .init(title: "Medical", number: "", from: "", to: "", report: date("2026-12-16T00:00"), start: date("2026-12-16T00:00"), end: date("2026-12-17T00:00"), allDay: true), date: evening, times: utc)
-        XCTAssertEqual([whole.name, whole.time, whole.detail, whole.lockWhen], ["Wed 16", "All day", "", "Wed 16 Dec, all day"])
+        XCTAssertEqual([whole.name, whole.time, whole.detail, whole.tag, whole.lockDate], ["Wed 16", "All day", "", "WED", "16 Dec"])
     }
 
     func testThePlaneFollowsTheRealFlight() throws {
