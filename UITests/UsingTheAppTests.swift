@@ -40,6 +40,12 @@ class AppCase: XCTestCase {
         let user = app.textFields["Username"], secret = app.secureTextFields["Password"]
         XCTAssertTrue(user.waitForExistence(timeout: 30))
         if user.value as? String != "sami" { user.tap(); user.typeText("sami") }
+        // Both boxes and the button must stay clear of the keyboard.
+        let keys = app.keyboards.firstMatch
+        if keys.waitForExistence(timeout: 5) {
+            sleep(1)
+            XCTAssertLessThan(app.buttons["Get my roster"].frame.maxY, keys.frame.minY - 40, "The keyboard hides the button")
+        }
         secret.tap()
         secret.typeText(password + "\n")
     }

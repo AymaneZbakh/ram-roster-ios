@@ -10,15 +10,17 @@ struct SignInPage: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var field: Field?
     private enum Field { case user, password }
+    private var typing: Bool { field != nil }
 
     private var ready: Bool { !user.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !store.checking }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                LogoTile(size: 76).padding(.top, 56)
-                Text("Your roster,\nalways with you").font(.largeTitle.weight(.bold)).padding(.top, 24).accessibilityAddTraits(.isHeader)
-                Text("Sign in once with your Royal Air Maroc account. The app then fetches your roster by itself.").foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 28)
+                // While you type, the page makes room: both boxes and the button stay above the keyboard.
+                if !typing { LogoTile(size: 76).padding(.top, 56).transition(.opacity) }
+                Text("Your roster,\nalways with you").font(.largeTitle.weight(.bold)).padding(.top, 24).padding(.bottom, typing ? 24 : 0).accessibilityAddTraits(.isHeader)
+                if !typing { Text("Sign in once with your Royal Air Maroc account. The app then fetches your roster by itself.").foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 28).transition(.opacity) }
                 label("Username")
                 TextField("", text: $user).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.next).focused($field, equals: .user).onSubmit { field = .password }.modifier(Field52()).accessibilityLabel("Username")
@@ -46,6 +48,7 @@ struct SignInPage: View {
             }
             .padding(.horizontal, 24).padding(.bottom, 40)
             .frame(maxWidth: 520).frame(maxWidth: .infinity)
+            .animation(.snappy, value: typing)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.base)
