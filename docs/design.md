@@ -67,5 +67,5 @@ Three tabs with Ma Paie's top bar (logo, month, refresh).
 ## Builder's calls
 
 - SwiftUI, iOS 17 and later, Liquid Glass on iOS 26, English, iPhone and iPad.
-- Private GitHub repository. Sample rosters in the tests are made up.
+- Public GitHub repository, so GitHub builds it for free. Nothing private goes in it: sample rosters, names and the test password are made up.
 - Built on GitHub's Macs into an `.ipa` for Sideloadly. The app group used by the widget is read from the install itself, because Sideloadly renames it.
