@@ -107,7 +107,7 @@ final class UsingTheAppTests: AppCase {
         let pass = app.buttons["boarding pass"]
         XCTAssertTrue(pass.waitForExistence(timeout: 20))
         // The aircraft is the registration, not the type.
-        for words in ["Tomorrow, AT 760", "in 14 h", "Casablanca", "CNROA", "Day off"] { see(words) }
+        for words in ["Tomorrow, AT 760", "in 14 h", "Casablanca", "CNROA", "Sami Testeur", "CDG, 19:25", "Day off"] { see(words) }
         sleep(1)
         picture("02 roster")
         // The arrow turns into a check mark, then comes back.
