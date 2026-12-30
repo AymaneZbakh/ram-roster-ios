@@ -507,20 +507,31 @@ final class WidgetTests: AppCase {
         XCUIDevice.shared.press(.home)
         sleep(2)
         picture("70 icon on the home screen")
-        editHomeScreen()
-        step(phone.buttons["Edit"], "Edit button")
-        step(phone.buttons["Add Widget"], "Add Widget")
-        let search = phone.searchFields.firstMatch
-        step(search, "search field")
-        search.typeText("Roster")
-        sleep(2)
-        picture("71 widget gallery")
-        step(phone.descendants(matching: .any).matching(NSPredicate(format: "label == 'Roster' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch, "Roster in the gallery")
-        picture("72 choosing the widget")
-        step(phone.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch, "Add Widget in the gallery")
+        // The gallery shows the small one, the wide one, then the ring.
+        for page in 0..<3 {
+            editHomeScreen()
+            step(phone.buttons["Edit"], "Edit button")
+            step(phone.buttons["Add Widget"], "Add Widget")
+            let search = phone.searchFields.firstMatch
+            step(search, "search field")
+            search.typeText("Roster")
+            sleep(2)
+            step(phone.descendants(matching: .any).matching(NSPredicate(format: "label == 'Roster' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch, "Roster in the gallery")
+            for _ in 0..<page {
+                phone.swipeLeft()
+                sleep(1)
+            }
+            picture("72 choosing widget \(page + 1)")
+            step(phone.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch, "Add Widget in the gallery")
+        }
         phone.buttons["Done"].firstMatch.tap()
         sleep(2)
-        picture("73 widget")
+        picture("73 widgets, light")
+        XCUIDevice.shared.appearance = .dark
+        sleep(4)
+        picture("73b widgets, dark")
+        XCUIDevice.shared.appearance = .light
+        sleep(3)
         editHomeScreen()
         step(phone.buttons["Edit"], "Edit button again")
         step(phone.buttons["Customize"], "Customize")

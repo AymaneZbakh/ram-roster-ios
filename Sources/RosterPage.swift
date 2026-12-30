@@ -129,7 +129,7 @@ struct BoardingPass: View {
     private var wait: String {
         if duty.report > now { return until(duty.report, from: now) }
         guard let flight = next.flight else { return "now" }
-        return flight.start > now ? "leaves \(until(flight.start, from: now))" : "lands \(until(flight.end, from: now))"
+        return flight.start > now ? "departs \(until(flight.start, from: now))" : "lands \(until(flight.end, from: now))"
     }
 
     var body: some View {

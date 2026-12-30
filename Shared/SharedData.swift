@@ -11,10 +11,27 @@ struct WidgetRoster: Codable, Equatable {
         var report: Date
         var start: Date
         var end: Date
+        var allDay: Bool?
     }
 
     var utc: Bool
     var items: [Item]
+
+    init(utc: Bool, items: [Item]) { (self.utc, self.items) = (utc, items) }
+
+    /// Every flight on its own, so the widget goes on to the flight home while the app is closed.
+    init(_ coming: [Next], _ now: Date, utc: Bool) {
+        let items = coming.flatMap { next -> [Item] in
+            let duty = next.duty, legs = duty.flights.filter { !$0.cancelled && $0.end > now }
+            if legs.isEmpty { return [Item(title: duty.title, number: "", from: "", to: "", report: duty.report, start: duty.start, end: duty.end, allDay: duty.allDay ? true : nil)] }
+            return legs.map { leg in
+                let before = duty.steps.last { $0.start <= leg.start && $0.key != leg.key && [.report, .flight].contains($0.kind) && !$0.cancelled }
+                // Without a report of its own, the wait for a flight begins when the one before has landed.
+                return Item(title: duty.title, number: leg.number, from: leg.from, to: leg.to, report: before.map { $0.kind == .report ? $0.start : $0.end } ?? duty.report, start: leg.start, end: leg.end)
+            }
+        }
+        self.init(utc: utc, items: Array(items.prefix(16)))
+    }
 
     func next(_ now: Date) -> Item? { items.first { $0.end > now } }
 

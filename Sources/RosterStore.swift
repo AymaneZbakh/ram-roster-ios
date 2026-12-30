@@ -208,10 +208,7 @@ enum Disk {
     /// Brings everything outside the app up to date: widget, countdown, reminders, iPhone Calendar.
     func spread() async {
         let now = Now.date, coming = roster?.coming(now) ?? []
-        let new = WidgetRoster(utc: Prefs.times.isUTC, items: coming.prefix(12).map { next in
-            .init(title: next.duty.title, number: next.flight?.number ?? "", from: next.flight?.from ?? "", to: next.flight?.to ?? "",
-                  report: next.duty.report, start: next.flight?.start ?? next.duty.start, end: next.flight?.end ?? next.duty.end)
-        })
+        let new = WidgetRoster(coming, now, utc: Prefs.times.isUTC)
         if new != WidgetRoster.read() {
             new.save()
             WidgetCenter.shared.reloadAllTimelines()

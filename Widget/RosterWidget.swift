@@ -6,6 +6,7 @@ import WidgetKit
 struct RosterWidgets: WidgetBundle {
     var body: some Widget {
         NextDutyWidget()
+        RingWidget()
         CountdownWidget()
     }
 }
@@ -27,14 +28,15 @@ struct DutyProvider: TimelineProvider {
         completion(context.isPreview ? placeholder(in: context) : DutyEntry(date: .now, roster: .read()))
     }
 
-    /// One picture per hour for "in 14 h", one per quarter in the last hour, and one when a duty ends.
+    /// One picture per hour for "in 14 h", one every five minutes in the last hour before report, departure and landing, and the plane moves every ten minutes.
     func getTimeline(in context: Context, completion: @escaping (Timeline<DutyEntry>) -> Void) {
         let now = Date.now, roster = WidgetRoster.read(), end = now.addingTimeInterval(24 * 3600)
         var dates = (0..<24).map { now.addingTimeInterval(Double($0) * 3600) }
-        for item in roster?.items.prefix(3) ?? [] {
-            dates += [item.end, item.report, item.report.addingTimeInterval(-900), item.report.addingTimeInterval(-1800), item.report.addingTimeInterval(-2700), item.report.addingTimeInterval(-3600)]
+        for item in roster?.items.prefix(3) ?? [] where item.report < end {
+            for moment in Set([item.report, item.start, item.end]) { dates += (0...12).map { moment.addingTimeInterval(Double($0) * -300) } }
+            if !item.number.isEmpty { dates += stride(from: 0, to: item.end.timeIntervalSince(item.start), by: 600).map { item.start.addingTimeInterval($0) } }
         }
-        completion(Timeline(entries: dates.filter { $0 >= now && $0 < end }.sorted().map { DutyEntry(date: $0, roster: roster) }, policy: .atEnd))
+        completion(Timeline(entries: Set(dates).filter { $0 >= now && $0 < end }.sorted().map { DutyEntry(date: $0, roster: roster) }, policy: .atEnd))
     }
 }
 
@@ -44,6 +46,19 @@ struct NextDutyWidget: Widget {
             .configurationDisplayName("Next duty")
             .description("Your next flight or duty, with report time.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct RingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ring", provider: DutyProvider()) { entry in
+            RingFace(roster: entry.roster, date: entry.date)
+                .containerBackground(for: .widget) { GlassBack() }
+                .widgetURL(URL(string: "ramroster://next"))
+        }
+        .configurationDisplayName("Countdown ring")
+        .description("A ring that closes during the last day before report.")
+        .supportedFamilies([.systemSmall])
     }
 }
 

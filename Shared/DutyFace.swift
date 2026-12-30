@@ -1,19 +1,60 @@
 import SwiftUI
 import WidgetKit
 
+/// One duty at one moment, in the words the widgets use.
+struct DutyNow {
+    let item: WidgetRoster.Item
+    let date: Date
+    let times: Times
+
+    var isFlight: Bool { !item.number.isEmpty }
+    var allDay: Bool { item.allDay == true }
+
+    /// The time to be ready for: report, then departure, then landing. `since` is when the wait for it began.
+    var coming: (name: String, at: Date, since: Date) {
+        if date < item.report { return (isFlight || item.report < item.start ? "Report" : "Starts", item.report, item.report.addingTimeInterval(-24 * 3600)) }
+        if date < item.start { return (isFlight ? "Departure" : "Starts", item.start, item.report) }
+        return (isFlight ? "Arrival" : "Ends", item.end, item.start)
+    }
+
+    var name: String { allDay ? day : coming.name }
+    var time: String { allDay ? "All day" : times.time(coming.at) }
+    var wait: String { allDay && days <= 0 ? "today" : until(coming.at, from: date, exact: false) }
+
+    /// How much of the wait is behind, from 0 to 1.
+    var done: Double {
+        let coming = self.coming, whole = coming.at.timeIntervalSince(coming.since)
+        return whole <= 0 ? 1 : min(1, max(0, date.timeIntervalSince(coming.since) / whole))
+    }
+
+    /// Where the plane is on its way: in the middle until the flight has begun.
+    var place: Double { isFlight && date > item.start && date < item.end ? date.timeIntervalSince(item.start) / item.end.timeIntervalSince(item.start) : 0.5 }
+
+    private var first: Day { allDay ? Day(item.start, .gmt) : times.day(item.start) }
+    var days: Int { times.day(date).days(to: first) }
+    var day: String { days <= 0 ? "Today" : days == 1 ? "Tomorrow" : days < 7 ? Times.short(first) : Times.dated(first) }
+    var shortDay: String { days <= 0 ? "Today" : Times.short(first) }
+    var route: String { isFlight ? "\(item.from) → \(item.to)" : item.title }
+
+    /// The small line under the route.
+    var detail: String {
+        if allDay { return "" }
+        if date >= item.start { return isFlight ? item.number : day }
+        let name = isFlight ? "departure" : "until", time = times.time(isFlight ? item.start : item.end)
+        // Departure is the big time already once the crew has reported.
+        if isFlight, date >= item.report { return "\(item.number), lands \(times.time(item.end))" }
+        return days <= 0 ? "\(name.capitalized) \(time)" : "\(day), \(isFlight ? "dep." : name) \(time)"
+    }
+}
+
 /// What the next-duty widget shows, for each of its shapes. The tests draw it too.
 struct DutyFace: View {
     let roster: WidgetRoster?
     let date: Date
     let family: WidgetFamily
 
-    /// With a clear or tinted Home Screen, iOS draws everything in white on its own glass.
-    @Environment(\.widgetRenderingMode) private var mode
-    private var times: Times { Times(utc: roster?.utc ?? true) }
-    private var red: Color { mode == .fullColor ? .brandText : .primary }
-
     var body: some View {
-        if let item = roster?.next(date) { filled(item) } else if family == .accessoryCircular {
+        if let item = roster?.next(date) { filled(DutyNow(item: item, date: date, times: Times(utc: roster?.utc ?? true))) } else if family == .accessoryCircular {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
@@ -26,78 +67,190 @@ struct DutyFace: View {
         }
     }
 
-    private func days(_ item: WidgetRoster.Item) -> Int { times.day(date).days(to: times.day(item.start)) }
-
-    private func day(_ item: WidgetRoster.Item) -> String {
-        let days = days(item), day = times.day(item.start)
-        return days <= 0 ? "Today" : days == 1 ? "Tomorrow" : days < 7 ? Times.short(day) : Times.dated(day)
-    }
-
-    private func wait(_ item: WidgetRoster.Item) -> String {
-        item.report > date ? until(item.report, from: date, exact: false) : item.start > date ? "leaves \(until(item.start, from: date, exact: false))" : "now"
-    }
-
-    private func route(_ item: WidgetRoster.Item) -> String { item.number.isEmpty ? item.title : "\(item.from) → \(item.to)" }
-
-    @ViewBuilder private func filled(_ item: WidgetRoster.Item) -> some View {
+    @ViewBuilder private func filled(_ duty: DutyNow) -> some View {
         switch family {
         case .accessoryInline:
-            Text("\(route(item)), \(day(item)) \(times.time(item.report))")
+            Text("\(duty.route), \(duty.shortDay) \(duty.time)")
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: -1) {
-                    Text(item.number.isEmpty ? item.title : item.to).font(.system(size: 13, weight: .bold)).widgetAccentable()
-                    Text(times.time(item.report)).font(.system(size: 18, weight: .bold))
-                    Text(days(item) <= 0 ? "Today" : Times.short(times.day(item.start))).font(.system(size: 11, weight: .medium))
+                    Text(duty.isFlight ? duty.item.to : duty.item.title).font(.system(size: 13, weight: .bold)).widgetAccentable()
+                    Text(duty.time).font(.system(size: 18, weight: .bold))
+                    Text(duty.shortDay).font(.system(size: 11, weight: .medium))
                 }
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7)
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(route(item)).font(.headline).widgetAccentable()
-                Text("\(day(item))\(item.number.isEmpty ? "" : ", \(item.number)")")
-                Text("Report \(times.time(item.report)), \(wait(item))")
+                Text(duty.route).font(.headline).widgetAccentable()
+                Text("\(duty.day)\(duty.isFlight ? ", \(duty.item.number)" : "")")
+                Text(duty.allDay ? "All day" : "\(duty.name) \(duty.time), \(duty.wait)")
             }
             .font(.caption).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-        case .systemSmall:
-            VStack(alignment: .leading, spacing: 2) {
-                Text(wait(item)).font(.footnote.weight(.semibold)).foregroundStyle(red).widgetAccentable()
-                Text(item.number.isEmpty ? item.title : item.to).font(.system(size: 36, weight: .bold)).tracking(-1).minimumScaleFactor(0.5)
-                Text("\(day(item))\(item.number.isEmpty ? "" : ", \(item.number)")").font(.footnote).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                fact("Report", times.time(item.report))
-                fact(item.number.isEmpty ? "Until" : "Dep.", times.time(item.number.isEmpty ? item.end : item.start))
-            }
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        default:
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("\(day(item))\(item.number.isEmpty ? "" : ", \(item.number)")").foregroundStyle(.secondary)
-                    Spacer()
-                    Text(wait(item)).fontWeight(.semibold).foregroundStyle(red).widgetAccentable()
-                }
-                .font(.subheadline)
-                Text(route(item)).font(.system(size: 38, weight: .bold)).tracking(-1).minimumScaleFactor(0.5)
-                Spacer(minLength: 0)
-                HStack {
-                    fact("Report", times.time(item.report))
-                    Spacer()
-                    fact(item.number.isEmpty ? "From" : "Dep.", times.time(item.start))
-                    Spacer()
-                    fact(item.number.isEmpty ? "To" : "Arr.", times.time(item.end))
-                }
-            }
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        case .systemSmall: small(duty)
+        default: wide(duty)
         }
     }
 
-    private func fact(_ name: String, _ value: String) -> some View {
-        Text("\(name) \(Text(value).fontWeight(.semibold))").font(.subheadline)
+    /// The time to be there, very big.
+    private func small(_ duty: DutyNow) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(duty.name).font(.system(size: 13)).foregroundStyle(.secondary).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                WaitPill(text: duty.wait, size: 12)
+            }
+            Spacer(minLength: 0)
+            Text(duty.time).font(.block(44)).tracking(-1.5).minimumScaleFactor(0.4)
+            Spacer(minLength: 0)
+            if duty.isFlight {
+                HStack(spacing: 5) {
+                    Text(duty.item.from).fixedSize()
+                    RouteMark()
+                    Text(duty.item.to).fixedSize()
+                }
+                .font(.block(15))
+            } else {
+                Text(duty.item.title).font(.block(17)).minimumScaleFactor(0.5)
+            }
+            Text(duty.detail).font(.system(size: 12)).foregroundStyle(.secondary).minimumScaleFactor(0.7).padding(.top, 3)
+        }
+        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Like the red card of the app: both cities with the plane between them.
+    private func wide(_ duty: DutyNow) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if duty.isFlight {
+                HStack(spacing: 10) {
+                    Text(duty.item.from).fixedSize()
+                    RouteMark(place: duty.place, curved: true).frame(height: 32)
+                    Text(duty.item.to).fixedSize()
+                }
+                .font(.block(33)).tracking(-1)
+                HStack {
+                    Text(duty.times.time(duty.item.start)).fontWeight(.semibold)
+                    Spacer()
+                    Text("\(duty.day), \(duty.item.number)").foregroundStyle(.secondary)
+                    Spacer()
+                    Text(duty.times.time(duty.item.end)).fontWeight(.semibold)
+                }
+                .font(.system(size: 14)).minimumScaleFactor(0.8)
+            } else {
+                Text(duty.item.title).font(.block(33)).tracking(-1).minimumScaleFactor(0.5)
+                Text(duty.allDay ? "All day" : "\(duty.day), \(duty.times.span(duty.item.start, duty.item.end))").font(.system(size: 14)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !duty.allDay { Text(duty.name).font(.system(size: 13)).foregroundStyle(.secondary) }
+                    Text(duty.allDay ? duty.day : duty.time).font(.block(25)).tracking(-0.5)
+                }
+                Spacer()
+                WaitPill(text: duty.wait, size: 14)
+            }
+        }
+        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// Glass for the normal Home Screen, where iOS gives widgets none: light from the top, a bright edge, a hint of the app's red.
+/// The countdown ring: it closes during the last day before report, then until departure, then with the flight.
+struct RingFace: View {
+    let roster: WidgetRoster?
+    let date: Date
+
+    var body: some View {
+        let duty = roster?.next(date).map { DutyNow(item: $0, date: date, times: Times(utc: roster?.utc ?? true)) }
+        VStack(spacing: 5) {
+            Ring(done: duty?.done ?? 0) {
+                if let duty {
+                    Text(duty.isFlight ? duty.item.to : duty.item.title).font(.block(23)).tracking(-0.5).minimumScaleFactor(0.4)
+                    Text(duty.wait).font(.system(size: 12, weight: .semibold)).modifier(Accent())
+                }
+            }
+            if let duty {
+                Text("\(duty.name) \(Text(duty.time).fontWeight(.semibold))").font(.system(size: 14)).minimumScaleFactor(0.7)
+            } else {
+                Text(roster == nil ? "Open Roster" : "No duty planned").font(.system(size: 14)).foregroundStyle(.secondary).minimumScaleFactor(0.7)
+            }
+        }
+        .lineLimit(1).frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct Ring<Middle: View>: View {
+    let done: Double
+    @ViewBuilder let middle: Middle
+
+    var body: some View {
+        GeometryReader { geo in
+            let plane: CGFloat = 19, line: CGFloat = 6, size = min(geo.size.width, geo.size.height) - plane, around = Double.pi * Double(size)
+            // The line leaves room for the plane, before and after it.
+            let gap = min(0.2, Double(plane * 0.55 + line) / max(1, around))
+            ZStack {
+                Circle().trim(from: min(1, done + gap), to: min(1, 1 - max(0, gap - done))).stroke(Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
+                Circle().trim(from: 0, to: max(0, done - gap)).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)).modifier(Accent())
+                Image(systemName: "airplane").font(.system(size: plane, weight: .semibold)).offset(y: -size / 2).rotationEffect(.degrees(360 * done)).modifier(Accent()).accessibilityHidden(true)
+                VStack(spacing: 0) { middle }.padding(.horizontal, size * 0.13)
+            }
+            .frame(width: size, height: size).position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+    }
+}
+
+/// The way from one city to the other, standing still, as widgets do.
+struct RouteMark: View {
+    var place = 0.5
+    var curved = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let dot: CGFloat = 6, plane: CGFloat = curved ? 20 : 14, width: CGFloat = 2.2
+            let curve = RouteCurve(size: geo.size, dot: curved ? dot : width, plane: curved ? plane : geo.size.height, flat: !curved)
+            let room = Double(plane / max(1, geo.size.width))
+            ZStack {
+                curve.path.trim(from: 0, to: max(0, place - room * 0.6)).stroke(style: StrokeStyle(lineWidth: width, lineCap: .round))
+                curve.path.trim(from: min(1, place + room * 0.68), to: 1).stroke(style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, curved ? 6.5 : 5]))
+                if curved {
+                    Circle().frame(width: dot, height: dot).position(curve.point(0))
+                    Circle().frame(width: dot, height: dot).position(curve.point(1))
+                }
+                Image(systemName: "airplane").font(.system(size: plane)).rotationEffect(curve.angle(place)).position(curve.point(place))
+            }
+        }
+        .frame(height: curved ? nil : 16)
+        .modifier(Accent())
+        .accessibilityHidden(true)
+    }
+}
+
+/// "in 14 h", white on red. With a clear or tinted Home Screen, on a lighter piece of the same glass.
+private struct WaitPill: View {
+    let text: String
+    let size: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        Text(text).font(.system(size: size, weight: .semibold)).foregroundStyle(.white).fixedSize()
+            .padding(.horizontal, size * 0.72).padding(.vertical, size * 0.3)
+            .background(mode == .fullColor ? Color.brand : Color.primary.opacity(0.25), in: Capsule())
+    }
+}
+
+/// The app's red. With a clear or tinted Home Screen, iOS draws everything in white or in the chosen colour on its own glass.
+private struct Accent: ViewModifier {
+    @Environment(\.widgetRenderingMode) private var mode
+    func body(content: Content) -> some View { content.foregroundStyle(mode == .fullColor ? Color.brandText : .primary).widgetAccentable() }
+}
+
+private extension Font {
+    /// The letters of the red card. A widget cannot grow, so they keep their size.
+    static func block(_ size: CGFloat) -> Font { .custom("Montserrat-ExtraBold", fixedSize: size) }
+}
+
+/// White in light mode, black glass in dark mode: a soft shine from above and a bright edge.
 /// iOS takes it away and puts its own Liquid Glass there when the Home Screen is clear or tinted.
 struct GlassBack: View {
     @Environment(\.colorScheme) private var scheme
@@ -105,10 +258,9 @@ struct GlassBack: View {
     var body: some View {
         let dark = scheme == .dark
         ZStack {
-            LinearGradient(colors: dark ? [Color(white: 0.24), Color(white: 0.11)] : [.white, Color(red: 0.89, green: 0.91, blue: 0.95)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [Color.brand.opacity(dark ? 0.34 : 0.16), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 190)
-            RadialGradient(colors: [.white.opacity(dark ? 0.14 : 0.9), .clear], center: .topLeading, startRadius: 0, endRadius: 150)
-            ContainerRelativeShape().strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.5 : 1), .white.opacity(0.06), .white.opacity(dark ? 0.24 : 0.8)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+            dark ? Color.black : .white
+            if dark { LinearGradient(colors: [.white.opacity(0.09), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.32)) }
+            ContainerRelativeShape().strokeBorder(LinearGradient(colors: dark ? [.white.opacity(0.62), .white.opacity(0.08), .white.opacity(0.32)] : [.black.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
         }
     }
 }

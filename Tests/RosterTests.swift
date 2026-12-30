@@ -323,9 +323,30 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual(turn.angle(at: evening + 10), 720, accuracy: 0.01)
     }
 
-    @MainActor private func home(_ roster: WidgetRoster, _ family: WidgetFamily, _ width: CGFloat) -> some View {
+    @MainActor private func home(_ face: some View, _ width: CGFloat, _ height: CGFloat = 158) -> some View {
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        return DutyFace(roster: roster, date: evening, family: family).padding(16).frame(width: width, height: 170).background(GlassBack()).clipShape(shape).containerShape(shape)
+        return face.padding(16).frame(width: width, height: height).background(GlassBack()).clipShape(shape).containerShape(shape)
+    }
+
+    /// Report, then departure, then landing, then the flight home, all from what was saved before the app was closed.
+    func testTheWidgetFollowsTheDay() throws {
+        let coming = try roster().coming(evening), saved = WidgetRoster(coming, evening, utc: true)
+        XCTAssertEqual(saved.items.prefix(2).map(\.number), ["AT 760", "AT 761"])
+        func at(_ text: String) throws -> DutyNow { DutyNow(item: try XCTUnwrap(saved.next(date(text))), date: date(text), times: utc) }
+        let before = try at("2026-12-14T17:00")
+        XCTAssertEqual([before.name, before.time, before.wait, before.detail], ["Report", "07:00", "in 14 h", "Tomorrow, dep. 08:00"])
+        XCTAssertEqual(before.done, 10.0 / 24, accuracy: 0.001)
+        XCTAssertEqual(before.place, 0.5)
+        let reported = try at("2026-12-15T07:30")
+        XCTAssertEqual([reported.name, reported.time, reported.wait, reported.detail], ["Departure", "08:00", "in 30 min", "AT 760, lands 11:05"])
+        XCTAssertEqual(reported.done, 0.5, accuracy: 0.001)
+        let flying = try at("2026-12-15T09:32")
+        XCTAssertEqual([flying.name, flying.time], ["Arrival", "11:05"])
+        XCTAssertEqual(flying.place, 0.497, accuracy: 0.001)
+        let layover = try at("2026-12-15T20:00")
+        XCTAssertEqual([layover.route, layover.name, layover.time], ["CDG → CMN", "Report", "07:00"])
+        let whole = DutyNow(item: .init(title: "Medical", number: "", from: "", to: "", report: date("2026-12-16T00:00"), start: date("2026-12-16T00:00"), end: date("2026-12-17T00:00"), allDay: true), date: evening, times: utc)
+        XCTAssertEqual([whole.name, whole.time, whole.detail], ["Wed 16", "All day", ""])
     }
 
     func testThePlaneFollowsTheRealFlight() throws {
@@ -349,13 +370,22 @@ final class LooksTests: XCTestCase {
             let page = VStack(spacing: 14) {
                 ForEach([full, reserve, WidgetRoster(utc: true, items: [])], id: \.items.first?.title) { roster in
                     HStack(spacing: 14) {
-                        self.home(roster, .systemSmall, 170)
-                        self.home(roster, .systemMedium, 364)
+                        self.home(DutyFace(roster: roster, date: evening, family: .systemSmall), 158)
+                        self.home(DutyFace(roster: roster, date: evening, family: .systemMedium), 338)
+                        self.home(RingFace(roster: roster, date: evening), 158)
                         VStack(spacing: 14) {
                             DutyFace(roster: roster, date: evening, family: .accessoryRectangular).frame(width: 172, height: 76)
                             DutyFace(roster: roster, date: evening, family: .accessoryCircular).frame(width: 76, height: 76).background(.white.opacity(0.2), in: Circle())
                         }
                         .environment(\.colorScheme, .dark).foregroundStyle(.white)
+                    }
+                }
+                // The smallest iPad's sizes, an hour before report, before departure and in flight.
+                ForEach(["2026-12-15T06:00", "2026-12-15T07:20", "2026-12-15T10:20"], id: \.self) { moment in
+                    HStack(spacing: 14) {
+                        self.home(DutyFace(roster: full, date: date(moment), family: .systemSmall), 141, 141)
+                        self.home(DutyFace(roster: full, date: date(moment), family: .systemMedium), 305, 141)
+                        self.home(RingFace(roster: full, date: date(moment)), 141, 141)
                     }
                 }
             }
