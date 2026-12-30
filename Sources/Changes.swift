@@ -1,0 +1,132 @@
+import Foundation
+
+/// One difference between two versions of the roster.
+struct Change: Codable, Hashable, Identifiable {
+    enum Kind: String, Codable { case added, removed, cancelled, moved, report, pilot }
+
+    var id = UUID()
+    var kind: Kind
+    /// "AT 832" or "Reserve 3"
+    var name: String
+    var route = ""
+    var key: String
+    /// Before and after. Only one of the two for something added or removed.
+    var old: Span?
+    var new: Span?
+    var oldPilot = ""
+    var newPilot = ""
+    var seen: Date
+
+    struct Span: Codable, Hashable {
+        var start: Date
+        var end: Date
+    }
+
+    var date: Date { (new ?? old)?.start ?? seen }
+
+    var title: String {
+        switch kind {
+        case .added: "\(name) added"
+        case .removed: "\(name) removed"
+        case .cancelled: "\(name) cancelled"
+        case .moved: "\(name) moved"
+        case .report: "\(name): report time moved"
+        case .pilot: "\(name): other pilot changed"
+        }
+    }
+
+    /// The values before and after, when both are worth showing.
+    func values(_ times: Times) -> (old: String, new: String)? {
+        switch kind {
+        case .pilot: return (oldPilot, newPilot)
+        case .moved, .report:
+            guard let old, let new else { return nil }
+            if times.day(old.start) != times.day(new.start) { return ("\(Times.short(times.day(old.start))) \(times.time(old.start))", "\(Times.short(times.day(new.start))) \(times.time(new.start))") }
+            // Only the landing moved.
+            if abs(old.start.timeIntervalSince(new.start)) < Self.worth { return ("lands \(times.time(old.end))", "lands \(times.time(new.end))") }
+            return (times.time(old.start), times.time(new.start))
+        default: return nil
+        }
+    }
+
+    /// One line for the Lock Screen. No colleague is named there.
+    func line(_ times: Times) -> String {
+        let day = Times.dated(times.day(date)), zone = times.isUTC ? " UTC" : ""
+        if kind != .pilot, let (old, new) = values(times) { return "\(day), \(old) → \(new)\(zone)" }
+        guard kind != .pilot, let span = new ?? old else { return route.isEmpty ? day : "\(day), \(route)" }
+        return [day, route, times.span(span.start, span.end) + zone].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    static let worth: TimeInterval = 5 * 60
+}
+
+private struct Item {
+    var name: String
+    var route = ""
+    var span: Change.Span
+    var report: Date?
+    var cancelled = false
+    var pilots: [Mate] = []
+}
+
+extension Roster {
+    /// What can change: every flight, and every other duty as a whole.
+    private var items: [String: Item] {
+        var items: [String: Item] = [:]
+        for duty in duties where duty.kind != .off {
+            if duty.flights.isEmpty { items[duty.id] = Item(name: duty.title, span: .init(start: duty.start, end: duty.end)) }
+            for (n, flight) in duty.flights.enumerated() {
+                items[flight.key] = Item(name: flight.number, route: "\(flight.from) → \(flight.to)", span: .init(start: flight.start, end: flight.end),
+                                         report: n == 0 ? duty.report : nil, cancelled: flight.cancelled, pilots: flight.crew.filter { $0.isPilot && $0.id != crewId })
+            }
+        }
+        return items
+    }
+
+    /// The differences that still matter: past duties are left alone.
+    func changes(since old: Roster, now: Date) -> [Change] {
+        let before = old.items, after = items
+        var found: [Change] = []
+        for (key, item) in after where item.span.start > now || (before[key]?.span.start ?? .distantPast) > now {
+            func change(_ kind: Change.Kind, _ was: Item?) -> Change {
+                Change(kind: kind, name: item.name, route: item.route, key: key, old: was?.span, new: item.span, seen: now)
+            }
+            guard let was = before[key] else {
+                if !item.cancelled { found.append(change(.added, nil)) }
+                continue
+            }
+            let moved = max(abs(item.span.start.timeIntervalSince(was.span.start)), abs(item.span.end.timeIntervalSince(was.span.end)))
+            if item.cancelled != was.cancelled {
+                found.append(change(item.cancelled ? .cancelled : .added, was))
+            } else if item.cancelled {
+                continue
+            } else if moved >= Change.worth {
+                found.append(change(.moved, was))
+            } else if let report = item.report, let earlier = was.report, abs(report.timeIntervalSince(earlier)) >= Change.worth {
+                var shift = change(.report, was)
+                (shift.old, shift.new) = (.init(start: earlier, end: was.span.end), .init(start: report, end: item.span.end))
+                found.append(shift)
+            }
+            if !item.cancelled, !item.pilots.isEmpty, !was.pilots.isEmpty, Set(item.pilots.map(\.id)) != Set(was.pilots.map(\.id)) {
+                var swap = change(.pilot, was)
+                swap.oldPilot = was.pilots.map(\.name).joined(separator: ", ")
+                swap.newPilot = item.pilots.map(\.name).joined(separator: ", ")
+                found.append(swap)
+            }
+        }
+        for (key, item) in before where after[key] == nil && item.span.start > now && !item.cancelled {
+            found.append(Change(kind: .removed, name: item.name, route: item.route, key: key, old: item.span, seen: now))
+        }
+        return found.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
+    }
+}
+
+extension [Change] {
+    /// The alert for everything found in one look: a new month is one alert, not thirty.
+    func alert(_ times: Times) -> (title: String, body: String)? {
+        guard let first else { return nil }
+        if count == 1 { return (first.title, first.line(times)) }
+        let lines = prefix(3).map { "\($0.title), \(Times.dated(times.day($0.date)))" }
+        return ("\(count) roster changes", (lines + (count > 3 ? ["and \(count - 3) more"] : [])).joined(separator: "\n"))
+    }
+}

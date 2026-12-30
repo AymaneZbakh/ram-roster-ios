@@ -1,0 +1,80 @@
+name: Build and check
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to run
+        type: choice
+        options: [everything, unit, screens, watch, ipa]
+        default: everything
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.what }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Test on a simulated iPhone
+    if: inputs.what != 'ipa'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p ../tools && curl -sSfL --retry 3 -m 90 https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o ../tools/x.zip && unzip -q ../tools/x.zip -d ../tools && ../tools/xcodegen/bin/xcodegen generate
+      - run: python3 .github/simulator.py "iPhone 17" iPhone >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          set -o pipefail
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$SIM" &
+          xcodebuild build-for-testing -project RAMRoster.xcodeproj -scheme RAMRoster -destination "id=$SIM" -derivedDataPath build 2>&1 | tee build.log | grep -E "error:|warning: .*(deprecated|never)|BUILD" | sort -u || { tail -40 build.log; exit 1; }
+          grep -q "TEST BUILD SUCCEEDED" build.log
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl location "$SIM" set 33.3675,-7.5899
+      - name: Read the roster, find the changes, sign in
+        if: inputs.what == 'everything' || inputs.what == 'unit'
+        run: |
+          set -o pipefail
+          python3 .github/portal.py 2026-12-14 & PORTAL=$!
+          xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster -only-testing:RAMRosterTests -destination "id=$SIM" -derivedDataPath build 2>&1 | tee unit.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 unit.log; exit 1; }
+          kill $PORTAL
+      - name: Use it as a person would
+        if: always() && inputs.what != 'unit'
+        run: |
+          set -o pipefail
+          python3 .github/portal.py 2026-12-14 & PORTAL=$!
+          case "${{ inputs.what }}" in screens) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests;; watch) ONLY=-only-testing:RAMRosterUITests/LiveWatchTests;; *) ONLY=-only-testing:RAMRosterUITests;; esac
+          xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster $ONLY -destination "id=$SIM" -derivedDataPath build -resultBundlePath use.xcresult 2>&1 | tee use.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 use.log; exit 1; }
+          kill $PORTAL
+      - if: always() && inputs.what != 'unit'
+        run: xcrun xcresulttool export attachments --path use.xcresult --output-path shots
+      - if: always() && inputs.what != 'unit'
+        uses: actions/upload-artifact@v4
+        with: {name: screenshots, path: shots}
+
+  ipa:
+    name: Build the install file
+    if: inputs.what == 'everything' || inputs.what == 'ipa'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p ../tools && curl -sSfL --retry 3 -m 90 https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o ../tools/x.zip && unzip -q ../tools/x.zip -d ../tools && ../tools/xcodegen/bin/xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project RAMRoster.xcodeproj -scheme RAMRoster -configuration Release -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath device CODE_SIGNING_ALLOWED=NO 2>&1 | tee device.log | grep -E "error:|BUILD" || { tail -40 device.log; exit 1; }
+          mkdir Payload
+          cp -R device/Build/Products/Release-iphoneos/RAMRoster.app Payload/
+          # Sideloadly reads the shared folder of the app and its widget from this stamp, then signs again with your Apple account.
+          codesign -f -s - --entitlements Widget.entitlements Payload/RAMRoster.app/PlugIns/RosterWidget.appex
+          codesign -f -s - --entitlements App.entitlements Payload/RAMRoster.app
+          codesign -d --entitlements - Payload/RAMRoster.app | grep group.com.zbakh.ramroster
+          codesign -d --entitlements - Payload/RAMRoster.app/PlugIns/RosterWidget.appex | grep group.com.zbakh.ramroster
+          # The door used by the tests must not exist in the real app.
+          if strings Payload/RAMRoster.app/RAMRoster | grep -E "rosterURL|loginURL|localhost"; then echo "test door left open"; exit 1; fi
+          strings Payload/RAMRoster.app/RAMRoster | grep -q "crewaccess.ram.jepphost.com"
+          zip -qry RAM-Roster.ipa Payload
+          lipo -info Payload/RAMRoster.app/RAMRoster
+      - uses: actions/upload-artifact@v4
+        with: {name: RAM-Roster-ipa, path: RAM-Roster.ipa, if-no-files-found: error}

@@ -1,0 +1,122 @@
+import Foundation
+
+/// A calendar day, without a time or a time zone.
+struct Day: Hashable, Comparable, Codable {
+    var year: Int
+    var month: Int
+    var day: Int
+
+    init(year: Int, month: Int, day: Int) { (self.year, self.month, self.day) = (year, month, day) }
+
+    init(_ date: Date, _ zone: TimeZone) {
+        let parts = Calendar.gregorian(zone).dateComponents([.year, .month, .day], from: date)
+        self.init(year: parts.year!, month: parts.month!, day: parts.day!)
+    }
+
+    static func < (a: Day, b: Day) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
+
+    /// Noon UTC, only to count and name days.
+    var noon: Date { Calendar.gregorian(.gmt).date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+    var name: String { String(format: "%04d-%02d-%02d", year, month, day) }
+    var next: Day { adding(1) }
+    func adding(_ days: Int) -> Day { Day(noon.addingTimeInterval(Double(days) * 86400), .gmt) }
+    func days(to other: Day) -> Int { Int((other.noon.timeIntervalSince(noon) / 86400).rounded()) }
+    /// 0 for Monday to 6 for Sunday.
+    var weekday: Int { (Calendar.gregorian(.gmt).component(.weekday, from: noon) + 5) % 7 }
+    /// The moment this day starts in a place.
+    func start(_ zone: TimeZone) -> Date { Calendar.gregorian(zone).date(from: DateComponents(year: year, month: month, day: day))! }
+}
+
+struct Month: Hashable, Comparable, Codable {
+    var year: Int
+    var month: Int
+
+    init(_ day: Day) { (year, month) = (day.year, day.month) }
+
+    static func < (a: Month, b: Month) -> Bool { (a.year, a.month) < (b.year, b.month) }
+
+    var first: Day { Day(year: year, month: month, day: 1) }
+    func adding(_ months: Int) -> Month {
+        var copy = self
+        let index = year * 12 + month - 1 + months
+        (copy.year, copy.month) = (index / 12, index % 12 + 1)
+        return copy
+    }
+    var days: [Day] { (0..<first.days(to: adding(1).first)).map(first.adding) }
+}
+
+extension Calendar {
+    static func gregorian(_ zone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+}
+
+extension TimeZone {
+    static let casablanca = TimeZone(identifier: "Africa/Casablanca")!
+}
+
+/// Writes times and dates the same way everywhere in the app.
+struct Times: Equatable {
+    var zone: TimeZone
+
+    init(utc: Bool) { zone = utc ? .gmt : .current }
+    init(zone: TimeZone) { self.zone = zone }
+
+    var isUTC: Bool { zone == .gmt }
+
+    func day(_ date: Date) -> Day { Day(date, zone) }
+    func time(_ date: Date) -> String { Self.write(date, "HH:mm", zone) }
+    func span(_ start: Date, _ end: Date) -> String { "\(time(start)) to \(time(end))" }
+
+    /// "Tue 15"
+    static func short(_ day: Day) -> String { write(day.noon, "EEE d", .gmt) }
+    /// "Tuesday 15"
+    static func long(_ day: Day) -> String { write(day.noon, "EEEE d", .gmt) }
+    /// "Tue 15 Dec"
+    static func dated(_ day: Day) -> String { write(day.noon, "EEE d MMM", .gmt) }
+    /// "15 December"
+    static func full(_ day: Day) -> String { write(day.noon, "d MMMM", .gmt) }
+    /// "December 2026"
+    static func title(_ month: Month) -> String { write(month.first.noon, "MMMM yyyy", .gmt) }
+
+    private static let lock = NSLock()
+    private static var writers: [String: DateFormatter] = [:]
+    private static func write(_ date: Date, _ format: String, _ zone: TimeZone) -> String {
+        lock.withLock {
+            let id = format + zone.identifier
+            if writers[id] == nil {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "en_US_POSIX")
+                f.calendar = .gregorian(zone)
+                f.timeZone = zone
+                f.dateFormat = format
+                writers[id] = f
+            }
+            return writers[id]!.string(from: date)
+        }
+    }
+}
+
+/// 185 minutes as "3:05".
+func hm(_ minutes: Int) -> String { String(format: "%d:%02d", minutes / 60, minutes % 60) }
+
+/// How long until something: "in 42 min", "in 1 h 30 min", "in 14 h", "in 3 days". The widget, redrawn once an hour, asks for round hours.
+func until(_ date: Date, from now: Date, exact: Bool = true) -> String {
+    let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
+    if minutes < 1 { return "now" }
+    if minutes < 60 { return "in \(minutes) min" }
+    if exact, minutes < 600, minutes % 60 > 0 { return "in \(minutes / 60) h \(minutes % 60) min" }
+    if minutes < 36 * 60 { return "in \((minutes + 30) / 60) h" }
+    return "in \(Int((Double(minutes) / 1440).rounded())) days"
+}
+
+/// How long ago: "just now", "5 min ago", "2 h ago", "3 days ago".
+func ago(_ date: Date, from now: Date) -> String {
+    let minutes = Int(now.timeIntervalSince(date) / 60)
+    if minutes < 1 { return "just now" }
+    if minutes < 60 { return "\(minutes) min ago" }
+    if minutes < 36 * 60 { return "\(minutes / 60) h ago" }
+    return "\(Int((Double(minutes) / 1440).rounded())) days ago"
+}

@@ -1,0 +1,13 @@
+*.xcodeproj
+Info.plist
+Widget-Info.plist
+*.entitlements
+build/
+device/
+Payload/
+*.ipa
+*.log
+shots/
+__pycache__/
+.DS_Store
+docs/*.png

@@ -1,0 +1,215 @@
+import Foundation
+
+/// A colleague on a flight.
+struct Mate: Codable, Hashable, Identifiable {
+    var id: String
+    var first: String
+    var last: String
+    var position: String
+
+    var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
+    var initials: String { "\(first.prefix(1))\(last.prefix(1))".uppercased() }
+    var isPilot: Bool { position == "CDB" || position == "OPL" }
+
+    var role: String {
+        switch position {
+        case "CDB": "Captain"
+        case "OPL": "First officer"
+        case "CC": "Purser"
+        case "CA": "Cabin crew"
+        case "DH": "Passenger"
+        default: position
+        }
+    }
+}
+
+/// One line of a duty: a flight, a layover, a report time...
+struct Step: Codable, Hashable {
+    enum Kind: String, Codable { case report, flight, layover, debrief, ground, transport }
+
+    var kind: Kind
+    var from = ""
+    var to = ""
+    var start: Date
+    var end: Date
+    /// The same flight keeps the same key when its times change.
+    var key = ""
+    var number = ""
+    var aircraft = ""
+    var tail = ""
+    var status = ""
+    var block = 0
+    var cancelled = false
+    var passenger = false
+    var crew: [Mate] = []
+    var hotel = ""
+    var label = ""
+
+    var minutes: Int { Int(end.timeIntervalSince(start) / 60) }
+}
+
+struct Duty: Codable, Hashable, Identifiable {
+    enum Kind: String, Codable { case flight, standby, training, medical, leave, off, other }
+
+    var id: String
+    var kind: Kind
+    var title: String
+    var code = ""
+    var start: Date
+    var end: Date
+    var allDay = false
+    var steps: [Step] = []
+
+    var flights: [Step] { steps.filter { $0.kind == .flight } }
+    /// When to be at work: the briefing if there is one, or else the start of the duty.
+    var report: Date { steps.first { $0.kind == .report }?.start ?? start }
+    /// Where the duty takes you: the first layover, or else the first landing.
+    var destination: String { steps.first { $0.kind == .layover }?.from ?? flights.first?.to ?? "" }
+    /// Days to rest, not to work.
+    var isFree: Bool { kind == .off || kind == .leave }
+}
+
+struct Roster: Codable, Hashable {
+    var crewId: String
+    var duties: [Duty]
+}
+
+// MARK: Reading what CrewAccess sends
+
+enum RosterError: Error { case notARoster }
+
+extension Roster {
+    /// Reads the crew portal's answer. An entry it cannot understand is left out, never the whole roster.
+    init(portal data: Data) throws {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entity = root["entity"] as? [String: Any],
+              let list = entity["activities"] as? [[String: Any]] else { throw RosterError.notARoster }
+        crewId = text(entity["crewId"])
+        var used: [String: Int] = [:]
+        duties = list.compactMap { Duty($0) }.sorted { $0.start < $1.start }.map { duty in
+            // Two duties with the same code on one day still need different names.
+            var duty = duty
+            used[duty.id, default: 0] += 1
+            if let n = used[duty.id], n > 1 { duty.id += "#\(n)" }
+            return duty
+        }
+    }
+}
+
+private func text(_ value: Any?) -> String {
+    switch value {
+    case let s as String: s.trimmingCharacters(in: .whitespacesAndNewlines)
+    case let n as NSNumber: n.stringValue
+    default: ""
+    }
+}
+
+private let dateReaders: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mmXXX"].map {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = .gmt
+    f.dateFormat = $0
+    return f
+}
+
+func portalDate(_ value: Any?) -> Date? {
+    guard let s = value as? String else { return nil }
+    return dateReaders.lazy.compactMap { $0.date(from: s) }.first
+}
+
+private func times(_ json: [String: Any]) -> (start: Date, end: Date)? {
+    guard let start = portalDate(json["startTime"]) else { return nil }
+    let minutes = (json["durationMinutes"] ?? json["duration"]) as? Double ?? 0
+    return (start, max(start, portalDate(json["endTime"]) ?? start.addingTimeInterval(minutes * 60)))
+}
+
+private extension Duty {
+    init?(_ json: [String: Any]) {
+        guard let span = times(json) ?? Duty.span(of: json) else { return nil }
+        let parts = json["activities"] as? [[String: Any]] ?? []
+        steps = parts.compactMap { Step($0) }.sorted { $0.start < $1.start }
+        start = steps.first?.start ?? span.start
+        end = steps.map(\.end).max() ?? span.end
+
+        let codes = ([json] + parts).compactMap { $0["activityCode"] as? [String: Any] }
+        code = text(codes.first?["id"]).uppercased()
+        let description = text(codes.first?["description"])
+        let groups = codes.map { text($0["group"]).uppercased() }
+        let trains = ([json] + parts).contains { $0["isTraining"] as? Bool == true }
+        let waits = parts.contains { $0["isStandby"] as? Bool == true }
+
+        if steps.contains(where: { $0.kind == .flight }) {
+            kind = .flight
+        } else if waits || code.wholeMatch(of: #/RV\d*/#) != nil {
+            kind = .standby
+        } else if ["CM", "V1", "VMM"].contains(code) {
+            kind = .medical
+        } else if ["CA", "CE", "CRE"].contains(code) {
+            kind = .leave
+        } else if code == "OFF" {
+            kind = .off
+        } else if trains || code == "SIM" || groups.contains(where: { ["SIM", "TRN", "GTR"].contains($0) }) {
+            kind = .training
+        } else {
+            kind = .other
+        }
+
+        switch kind {
+        case .flight:
+            let stops = steps.filter { $0.kind == .flight }
+            title = ([stops.first?.from ?? ""] + stops.map(\.to)).joined(separator: " → ")
+        case .standby: title = code.count > 2 ? "Reserve \(code.dropFirst(2))" : "Reserve"
+        case .medical: title = ["CM": "Medical rest", "V1": "Pre-medical test"][code] ?? "Medical test"
+        case .leave: title = "Leave"
+        case .off: title = "Day off"
+        case .training where code == "SIM" || groups.contains("SIM"): title = "Simulator"
+        case .training: title = description.isEmpty ? "Training" : description.sentence
+        case .other: title = description.isEmpty ? (code.isEmpty ? "Duty" : code) : description.sentence
+        }
+
+        allDay = steps.isEmpty && (json["isWholeDayActivity"] as? Bool == true || end.timeIntervalSince(start) >= 1439 * 60)
+        let first = steps.first { $0.kind == .flight }
+        id = first?.key ?? "\(code.isEmpty ? title : code)-\(Day(start, .gmt).name)"
+    }
+
+    static func span(of json: [String: Any]) -> (start: Date, end: Date)? {
+        let all = (json["activities"] as? [[String: Any]] ?? []).compactMap(times)
+        guard let start = all.map(\.start).min(), let end = all.map(\.end).max() else { return nil }
+        return (start, end)
+    }
+}
+
+private extension Step {
+    init?(_ json: [String: Any]) {
+        guard let span = times(json) else { return nil }
+        let kinds: [String: Kind] = ["briefing": .report, "flight-leg": .flight, "layover": .layover, "debriefing": .debrief, "ground-transport": .transport]
+        self.init(kind: kinds[text(json["type"])] ?? .ground, from: text(json["startStation"]), to: text(json["endStation"]), start: span.start, end: span.end)
+        status = text(json["statusLabel"])
+        cancelled = json["isCancelled"] as? Bool ?? false
+
+        let role = json["role"] as? [String: Any]
+        passenger = role?["isPassive"] as? Bool == true || text(role?["id"]) == "DH"
+        crew = (json["assignedCrew"] as? [[String: Any]] ?? []).map {
+            let position = $0["position"]
+            return Mate(id: text($0["crewId"]), first: text($0["givenNames"]).capitalized, last: text($0["surname"]).capitalized,
+                        position: (text((position as? [String: Any])?["id"] ?? position)).uppercased())
+        }
+        if let place = json["hotel"] as? [String: Any] { hotel = text(place["name"]).capitalized }
+        if let activity = json["activityCode"] as? [String: Any] { label = text(activity["description"]).sentence }
+
+        if kind == .flight {
+            number = "\(text(json["carrier"])) \(text(json["flightNumber"]))".trimmingCharacters(in: .whitespaces)
+            aircraft = text(json["aircraftType"])
+            tail = text(json["tail"])
+            block = json["blockTimeMinutes"] as? Int ?? minutes
+            // The day the flight belongs to stays the same when it is late, even past midnight.
+            let day = text(json["dor"])
+            key = "\(number)-\(day.isEmpty ? Day(portalDate(json["scheduledStartTime"]) ?? start, .gmt).name : day)-\(from)"
+        }
+    }
+}
+
+extension String {
+    /// "FULL FLIGHT" becomes "Full flight".
+    var sentence: String { prefix(1).uppercased() + dropFirst().lowercased() }
+}

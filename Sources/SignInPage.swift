@@ -1,0 +1,171 @@
+import LocalAuthentication
+import SwiftUI
+import WebKit
+
+struct SignInPage: View {
+    @Environment(RosterStore.self) private var store
+    @State private var user = ""
+    @State private var password = ""
+    @State private var showRam = false
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var field: Field?
+    private enum Field { case user, password }
+
+    private var ready: Bool { !user.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !store.checking }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                LogoTile(size: 76).padding(.top, 56)
+                Text("Your roster,\nalways with you").font(.largeTitle.weight(.bold)).padding(.top, 24).accessibilityAddTraits(.isHeader)
+                Text("Sign in once with your Royal Air Maroc account. The app then fetches your roster by itself.").foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 28)
+                label("Username")
+                TextField("", text: $user).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.next).focused($field, equals: .user).onSubmit { field = .password }.modifier(Field52()).accessibilityLabel("Username")
+                label("Password").padding(.top, 16)
+                SecureField("", text: $password).textContentType(.password).submitLabel(.go).focused($field, equals: .password).onSubmit(go).modifier(Field52()).accessibilityLabel("Password")
+                if let problem = store.problem {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(problem.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandText)
+                        Text(problem.advice("")).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 4).padding(.top, 14)
+                    .accessibilityElement(children: .combine)
+                }
+                Text("The same login as the crew portal. It stays locked on this iPhone and is sent only to Royal Air Maroc.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 18)
+                Button(action: go) {
+                    ZStack {
+                        RedLabel(text: store.checking ? "" : "Get my roster")
+                        if store.checking { ProgressView().tint(.white) }
+                    }
+                }
+                .buttonStyle(.plain).disabled(!ready).opacity(ready || store.checking ? 1 : 0.45)
+                if store.problem == .needsYou {
+                    Button("Continue on RAM's page") { showRam = true }.font(.headline).foregroundStyle(Color.brandText).frame(maxWidth: .infinity, minHeight: 54).buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 24).padding(.bottom, 40)
+            .frame(maxWidth: 520).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.base)
+        .sheet(isPresented: $showRam) { RamPage() }
+    }
+
+    private func label(_ text: String) -> some View { Text(text).font(.subheadline).padding(.horizontal, 4).padding(.bottom, 6).accessibilityHidden(true) }
+
+    private func go() {
+        guard ready else { return }
+        field = nil
+        Task {
+            await store.signIn(user, password)
+            guard store.problem == nil else { password = ""; return }
+            // Closes the page when it was opened again for a new password.
+            dismiss()
+            _ = await Alerts.ask()
+        }
+    }
+}
+
+private struct Field52: ViewModifier {
+    func body(content: Content) -> some View { content.padding(.horizontal, 18).frame(minHeight: 52).background(Color.card, in: Capsule()) }
+}
+
+/// RAM's own page, for a step only a person can do. Once the portal opens, the app takes over its session and closes the page.
+struct RamPage: View {
+    @Environment(RosterStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Royal Air Maroc").font(.headline)
+                Spacer()
+                RoundButton(icon: "xmark", label: "Close") { dismiss() }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            RamWeb(site: .current) { cookies in
+                dismiss()
+                Task { await store.resume(with: cookies) }
+            }
+        }
+        .background(Color.base)
+    }
+}
+
+private struct RamWeb: UIViewRepresentable {
+    let site: Site
+    let done: ([HTTPCookie]) -> Void
+
+    func makeCoordinator() -> Guide { Guide(site: site, done: done) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let setup = WKWebViewConfiguration()
+        setup.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: setup)
+        view.navigationDelegate = context.coordinator
+        view.load(URLRequest(url: site.roster))
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
+
+    final class Guide: NSObject, WKNavigationDelegate {
+        let site: Site
+        let done: ([HTTPCookie]) -> Void
+        private var finished = false
+
+        init(site: Site, done: @escaping ([HTTPCookie]) -> Void) { (self.site, self.done) = (site, done) }
+
+        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+            guard !finished, site.isPortal(view.url) else { return }
+            // The page that passes you on to the sign-in also belongs to the portal: it does not count.
+            view.evaluateJavaScript("!document.querySelector('input[name=SAMLRequest],input[name=SAMLResponse]')") { [weak self] arrived, _ in
+                guard let self, arrived as? Bool == true, !finished else { return }
+                finished = true
+                view.configuration.websiteDataStore.httpCookieStore.getAllCookies { [done, site] cookies in
+                    let host = site.roster.host() ?? ""
+                    done(cookies.filter { host == $0.domain || host.hasSuffix($0.domain.hasPrefix(".") ? $0.domain : "." + $0.domain) })
+                }
+            }
+        }
+    }
+}
+
+/// Hides the roster until Face ID or the phone's code, when asked for in Settings.
+struct FaceLock: ViewModifier {
+    @AppStorage("faceID") private var on = false
+    @Environment(\.scenePhase) private var phase
+    @State private var open = false
+    @State private var asking = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if on, !open || phase != .active {
+                    VStack(spacing: 24) {
+                        LogoTile(size: 76)
+                        Button("Unlock") { ask() }.font(.headline).foregroundStyle(Color.brandText).frame(minWidth: 120, minHeight: 48)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.base.ignoresSafeArea())
+                }
+            }
+            .onChange(of: phase, initial: true) { _, new in
+                if new == .background { open = false }
+                if new == .active { ask() }
+            }
+            .onChange(of: on) { open = true }
+    }
+
+    private func ask() {
+        guard on, !open, !asking else { return }
+        asking = true
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Open your roster") { passed, _ in
+            Task { @MainActor in
+                asking = false
+                if passed { open = true }
+            }
+        }
+    }
+}
