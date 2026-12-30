@@ -1,4 +1,4 @@
-# RAM Roster build plan
+# Roster build plan
 
 **Goal:** the app in design.md, tested on a simulated iPhone, delivered as an `.ipa`.
 **Spec:** design.md. **Built in this session, one part after the other.** No Swift compiler on the PC: every check runs on GitHub's Mac.

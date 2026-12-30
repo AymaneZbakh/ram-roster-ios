@@ -204,22 +204,43 @@ struct SheetPage<Content: View>: View {
     }
 }
 
-/// The app icon as a tile: a calendar page cut into bands, like the Ma Paie tail fin.
+/// The app icon as a tile: a rooster with a swept-back comb and curled tail feathers.
 struct LogoTile: View {
     var size: CGFloat = 42
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).fill(Color.brand)
-            .overlay { Self.mark.applying(CGAffineTransform(scaleX: size / 1024, y: size / 1024)).fill(.white) }
+            .overlay { Self.mark.applying(CGAffineTransform(scaleX: size / 1024, y: size / 1024).translatedBy(x: -14, y: -2)).fill(.white) }
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 
+    /// Drawn on the icon's own 1024 points.
     private static let mark = Path { p in
-        for x in [344, 616] as [CGFloat] { p.addRoundedRect(in: CGRect(x: x, y: 206, width: 64, height: 110), cornerSize: CGSize(width: 32, height: 32)) }
-        p.addPath(Path(roundedRect: CGRect(x: 248, y: 276, width: 528, height: 164), cornerRadii: RectangleCornerRadii(topLeading: 72, topTrailing: 72)))
-        p.addRect(CGRect(x: 248, y: 488, width: 528, height: 112))
-        p.addPath(Path(roundedRect: CGRect(x: 248, y: 648, width: 528, height: 160), cornerRadii: RectangleCornerRadii(bottomLeading: 72, bottomTrailing: 72)))
+        func curve(_ ax: CGFloat, _ ay: CGFloat, _ bx: CGFloat, _ by: CGFloat, _ x: CGFloat, _ y: CGFloat) {
+            p.addCurve(to: CGPoint(x: x, y: y), control1: CGPoint(x: ax, y: ay), control2: CGPoint(x: bx, y: by))
+        }
+        p.move(to: CGPoint(x: 476, y: 866))
+        curve(476, 790, 462, 736, 428, 704)
+        curve(404, 682, 372, 680, 344, 700)
+        curve(340, 662, 360, 632, 398, 616)
+        curve(350, 604, 306, 622, 280, 668)
+        curve(264, 610, 296, 556, 358, 538)
+        curve(296, 526, 246, 554, 224, 622)
+        curve(190, 494, 262, 376, 384, 366)
+        curve(476, 360, 542, 418, 556, 512)
+        curve(600, 446, 612, 372, 596, 300)
+        curve(520, 348, 412, 330, 364, 236)
+        curve(468, 274, 512, 232, 548, 192)
+        curve(584, 154, 640, 152, 668, 196)
+        curve(702, 184, 738, 194, 764, 226)
+        curve(732, 224, 716, 240, 718, 264)
+        curve(720, 288, 740, 300, 768, 298)
+        curve(806, 296, 832, 314, 830, 344)
+        curve(828, 380, 772, 396, 712, 374)
+        curve(780, 446, 800, 538, 736, 612)
+        curve(676, 680, 556, 728, 548, 866)
+        p.closeSubpath()
     }
 }
 

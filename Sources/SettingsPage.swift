@@ -93,7 +93,7 @@ struct SettingsPage: View {
 
     private var about: some View {
         VStack(spacing: 4) {
-            Text("RAM Roster \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""), by Aymane ZBAKH")
+            Text("Roster \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""), by Aymane ZBAKH")
             if SharedBox.url == nil { Text("The widget cannot read the roster with this installation.").foregroundStyle(Color.amberText) }
         }
         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 24)

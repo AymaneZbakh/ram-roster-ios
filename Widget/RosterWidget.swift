@@ -56,7 +56,7 @@ struct DutyWidgetView: View {
     var body: some View {
         Group {
             if let item = entry.item { filled(item) } else {
-                Text(entry.roster == nil ? "Open RAM Roster" : "No duty planned").font(family == .accessoryInline ? .body : .headline).foregroundStyle(.secondary)
+                Text(entry.roster == nil ? "Open Roster" : "No duty planned").font(family == .accessoryInline ? .body : .headline).foregroundStyle(.secondary)
             }
         }
         .containerBackground(Color.card, for: .widget)

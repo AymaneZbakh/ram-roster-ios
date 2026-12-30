@@ -1,4 +1,4 @@
-# RAM Roster for iPhone: design
+# Roster for iPhone: design
 
 Approved by Aymane on 2026-12-29: "the mix" (pictures: mix-main.png, mix-ideas.png) plus all eight ideas (ideas.png).
 
@@ -60,8 +60,8 @@ Three tabs with Ma Paie's top bar (logo, month, refresh).
 - A day with nothing in the roster says "No duty". "Day off" is used only when RAM says so.
 - Limits have no built-in values: the user enters them.
 - Reminders are notifications, not alarms, and the planner says so.
-- iPhone Calendar: the app owns one calendar named "RAM Roster", changes only that one, writes true times, and leaves colleagues' names out.
-- Family link: any calendar link, pasted once and stored on the phone, never in the code. The app explains how to get one from the RAM Roster calendar in iCloud.
+- iPhone Calendar: the app owns one calendar named "Roster", changes only that one, writes true times, and leaves colleagues' names out.
+- Family link: any calendar link, pasted once and stored on the phone, never in the code. The app explains how to get one from the Roster calendar in iCloud.
 - Weather comes from aviationweather.gov. Only airport codes are sent.
 
 ## Builder's calls

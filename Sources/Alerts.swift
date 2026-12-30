@@ -28,7 +28,7 @@ import UserNotifications
 
     /// Pushed back at every look. If the app dies, nothing pushes it back any more and it goes off.
     static func expectNextLook(within minutes: Int) {
-        add(watch, "Live watch stopped", "Open RAM Roster to start it again. Until then, changes can reach you late.", UNTimeIntervalNotificationTrigger(timeInterval: Double(minutes) * 60, repeats: false))
+        add(watch, "Live watch stopped", "Open Roster to start it again. Until then, changes can reach you late.", UNTimeIntervalNotificationTrigger(timeInterval: Double(minutes) * 60, repeats: false))
     }
 
     static func watchEnded() { clear(watch) }

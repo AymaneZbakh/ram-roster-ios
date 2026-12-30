@@ -90,7 +90,7 @@ jobs:
           strings Payload/RAMRoster.app/RAMRoster > words.txt
           if grep -E "rosterURL|loginURL|localhost" words.txt; then echo "test door left open"; exit 1; fi
           grep "crewaccess.ram.jepphost.com" words.txt
-          zip -qry RAM-Roster.ipa Payload
+          zip -qry Roster.ipa Payload
           lipo -info Payload/RAMRoster.app/RAMRoster
       - uses: actions/upload-artifact@v4
-        with: {name: RAM-Roster-ipa, path: RAM-Roster.ipa, if-no-files-found: error}
+        with: {name: Roster-ipa, path: Roster.ipa, if-no-files-found: error}

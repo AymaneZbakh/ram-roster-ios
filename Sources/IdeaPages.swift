@@ -116,7 +116,7 @@ struct WakePage: View {
         .alert("Notifications are off", isPresented: $refused) {
             Button("Open Settings") { openSettings() }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Allow them for RAM Roster to get reminders.") }
+        } message: { Text("Allow them for Roster to get reminders.") }
     }
 
     private func allow() {
@@ -199,14 +199,14 @@ struct LinkPage: View {
             Card {
                 step(1, appleCalendar ? "Add to iPhone Calendar is on" : "Turn on Add to iPhone Calendar", done: appleCalendar)
                 Line()
-                step(2, "In Apple's Calendar app, tap Calendars, then the ⓘ next to RAM Roster")
+                step(2, "In Apple's Calendar app, tap Calendars, then the ⓘ next to Roster")
                 Line()
                 step(3, "Turn on Public Calendar, tap Share Link, then Copy")
                 Line()
                 step(4, "Paste it here")
             }
             if appleCalendar, !AppleCalendar.shared.isInCloud {
-                Text("Your RAM Roster calendar is not in iCloud, so Apple's app cannot make a link for it. Turn on Calendars for iCloud in the iPhone's Settings, then turn Add to iPhone Calendar off and on.")
+                Text("Your Roster calendar is not in iCloud, so Apple's app cannot make a link for it. Turn on Calendars for iCloud in the iPhone's Settings, then turn Add to iPhone Calendar off and on.")
                     .font(.footnote).foregroundStyle(Color.amberText).padding(.horizontal, 4).padding(.top, 10)
             }
             TextField("Paste the link", text: $link)

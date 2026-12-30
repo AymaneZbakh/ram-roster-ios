@@ -19,7 +19,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: RAM Roster
+        CFBundleDisplayName: Roster
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -31,7 +31,7 @@ targets:
           - CFBundleURLName: com.zbakh.ramroster
             CFBundleURLSchemes: [ramroster]
         NSLocationWhenInUseUsageDescription: Live watch needs this to stay awake and look for roster changes. Your position is never read, saved or sent.
-        NSCalendarsFullAccessUsageDescription: Used to keep one calendar, named RAM Roster, up to date. Your other calendars are not read or changed.
+        NSCalendarsFullAccessUsageDescription: Used to keep one calendar, named Roster, up to date. Your other calendars are not read or changed.
         NSFaceIDUsageDescription: Keeps your roster private.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -52,7 +52,7 @@ targets:
     info:
       path: Widget-Info.plist
       properties:
-        CFBundleDisplayName: RAM Roster
+        CFBundleDisplayName: Roster
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

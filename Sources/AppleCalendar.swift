@@ -1,7 +1,7 @@
 import EventKit
 import UIKit
 
-/// Copies the roster into one calendar of the iPhone, named "RAM Roster". The app never touches another calendar.
+/// Copies the roster into one calendar of the iPhone, named "Roster". The app never touches another calendar.
 @MainActor final class AppleCalendar {
     static let shared = AppleCalendar()
     private let store = EKEventStore()
@@ -80,7 +80,7 @@ import UIKit
         if let id = UserDefaults.standard.string(forKey: "calendarID"), let calendar = store.calendar(withIdentifier: id) { return calendar }
         guard create else { return nil }
         let new = EKCalendar(for: .event, eventStore: store)
-        new.title = "RAM Roster"
+        new.title = "Roster"
         new.cgColor = UIColor(red: 200 / 255, green: 16 / 255, blue: 46 / 255, alpha: 1).cgColor
         // iCloud first, because only there can it be shared. Then whatever the phone uses, then the phone itself.
         let cloud = store.sources.filter { $0.sourceType == .calDAV && $0.title.localizedCaseInsensitiveContains("icloud") }

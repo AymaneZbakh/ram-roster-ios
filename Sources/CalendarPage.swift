@@ -52,8 +52,8 @@ struct CalendarPage: View {
         .alert("Calendar access is off", isPresented: $refused) {
             Button("Open Settings") { openSettings() }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Allow full access for RAM Roster. The app uses it only for its own calendar.") }
-        .confirmationDialog("Remove the RAM Roster calendar?", isPresented: $asksToRemove, titleVisibility: .visible) {
+        } message: { Text("Allow full access for Roster. The app uses it only for its own calendar.") }
+        .confirmationDialog("Remove the Roster calendar?", isPresented: $asksToRemove, titleVisibility: .visible) {
             Button("Remove it", role: .destructive) {
                 appleCalendar = false
                 AppleCalendar.shared.remove()

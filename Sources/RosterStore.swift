@@ -175,8 +175,8 @@ enum Disk {
     /// Alerts would stop without a word if only the open app said this.
     private func tellInBackground(_ problem: PortalError) {
         switch problem {
-        case .refused: Alerts.send("RAM refused your login", "Open RAM Roster and sign in again. Changes are not being checked.", id: "login")
-        case .needsYou, .signedOut: Alerts.send("RAM asks you to sign in", "Open RAM Roster to continue. Changes are not being checked.", id: "login")
+        case .refused: Alerts.send("RAM refused your login", "Open Roster and sign in again. Changes are not being checked.", id: "login")
+        case .needsYou, .signedOut: Alerts.send("RAM asks you to sign in", "Open Roster to continue. Changes are not being checked.", id: "login")
         default: break
         }
     }
