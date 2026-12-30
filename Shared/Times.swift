@@ -103,6 +103,14 @@ struct Times: Equatable {
     }
 }
 
+/// Which clock a time on the phone's own clock belongs to: "Your phone's time (UTC+1), not UTC".
+func phoneClock(at date: Date, _ zone: TimeZone = .current) -> String {
+    let minutes = zone.secondsFromGMT(for: date) / 60
+    if minutes == 0 { return "Your phone's time, now the same as UTC" }
+    let rest = abs(minutes) % 60
+    return "Your phone's time (UTC\(minutes < 0 ? "−" : "+")\(abs(minutes) / 60)\(rest == 0 ? "" : String(format: ":%02d", rest))), not UTC"
+}
+
 /// 185 minutes as "3:05".
 func hm(_ minutes: Int) -> String { String(format: "%d:%02d", minutes / 60, minutes % 60) }
 

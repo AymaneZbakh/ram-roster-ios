@@ -117,7 +117,7 @@ struct DutyPage: View {
     @ViewBuilder private func details(_ duty: Duty) -> some View {
         HStack(spacing: 10) {
             if duty.mustReport, duty.report > Now.date {
-                action("Wake up", Times(utc: false).time(WakePlan(report: duty.report, ready: ready, travel: travel).wake), "alarm") { extra = .wake }
+                action("Wake up, phone's time", Times(utc: false).time(WakePlan(report: duty.report, ready: ready, travel: travel).wake), "alarm") { extra = .wake }
             }
             action("Family", "Send times", "bubble.left") { extra = .family }
         }
@@ -161,7 +161,7 @@ struct DutyPage: View {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.title3).foregroundStyle(Color.brandText)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(.footnote).foregroundStyle(.secondary)
+                    Text(name).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
                     Text(value).font(.headline)
                 }
                 Spacer(minLength: 0)

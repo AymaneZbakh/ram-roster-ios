@@ -175,6 +175,14 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual(WakePlan.reminders([duties[0]], ready: 50, travel: 50, now: date("2026-12-15T05:30")).map(\.title), ["Time to leave"])
     }
 
+    func testSaysWhichClock() {
+        let day = date("2026-12-15T05:20")
+        XCTAssertEqual(phoneClock(at: day, .casablanca), "Your phone's time, now the same as UTC")
+        XCTAssertEqual(phoneClock(at: day, paris.zone), "Your phone's time (UTC+1), not UTC")
+        XCTAssertEqual(phoneClock(at: day, TimeZone(identifier: "America/New_York")!), "Your phone's time (UTC−5), not UTC")
+        XCTAssertEqual(phoneClock(at: day, TimeZone(identifier: "Asia/Kolkata")!), "Your phone's time (UTC+5:30), not UTC")
+    }
+
     func testFamilyMessage() throws {
         let duties = try roster().duties
         XCTAssertEqual(Family.message(duties[5]), "Flying to Paris on Tuesday 15 at 08:00. One night there. Back in Casablanca on Wednesday 16 at 11:10.")

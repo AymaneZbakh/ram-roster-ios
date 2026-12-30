@@ -160,6 +160,7 @@ final class UsingTheAppTests: AppCase {
         app.swipeDown()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wake up'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["wake time"].waitForExistence(timeout: 10))
+        see("Your phone's time")
         let before = app.staticTexts["wake time"].label
         app.buttons["More, Travel"].tap()
         sleep(1)
@@ -310,7 +311,13 @@ final class LiveWatchTests: AppCase {
         allow("Allow While Using App")
         XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Settings"].tap()
+        XCTAssertFalse(anything("What Live watch is for").exists, "The details stay closed until asked for")
+        for _ in 0..<3 where !app.buttons["Show more details"].isHittable { app.swipeUp() }
+        app.buttons["Show more details"].tap()
         see("What Live watch is for")
+        sleep(1)
+        picture("29 live watch details")
+        app.buttons["Show less"].tap()
         see("Watching")
         // Off and on again from Settings.
         flip("Live watch")

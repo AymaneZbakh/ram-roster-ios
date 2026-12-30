@@ -13,6 +13,7 @@ struct SettingsPage: View {
     @AppStorage("appearance") private var appearance = Appearance.auto
     @State private var allowed = true
     @State private var asksToSignOut = false
+    @State private var more = false
 
     var body: some View {
         ScrollView {
@@ -42,8 +43,22 @@ struct SettingsPage: View {
                         Button { openSettings() } label: { Setting(title: "Notifications are off", note: "Tap to allow them, or no alert can reach you") { Image(systemName: "chevron.right").foregroundStyle(.tertiary) } }.buttonStyle(.plain)
                     }
                 }
-                Text("What Live watch is for: Jeppesen does not tell apps when a roster changes, so the app has to check. With Live watch, a change reaches you within minutes. Without it, iOS decides when the app may check, and that can be hours later. It uses more battery. iOS asks for location access, because that is how a closed app stays awake, but your position is never read, saved or sent.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 10)
+                VStack(alignment: .leading, spacing: 0) {
+                    Button { withAnimation(.snappy) { more.toggle() } } label: {
+                        HStack(spacing: 6) {
+                            Text(more ? "Show less" : "Show more details")
+                            Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(more ? 180 : 0)).accessibilityHidden(true)
+                        }
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.brandText).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if more {
+                        Text("What Live watch is for: Jeppesen does not tell apps when a roster changes, so the app has to check. With Live watch, a change reaches you within minutes. Without it, iOS decides when the app may check, and that can be hours later.\n\nIt uses more battery. iOS asks for location access, because that is how a closed app stays awake, but your position is never read, saved or sent.\n\nIf you swipe the app away or restart the iPhone, it stops until you open the app again. A notification tells you.")
+                            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .sensoryFeedback(.selection, trigger: more)
                 Heading(title: "Times")
                 GlassSwitch(options: [true, false], selection: $utc) { $0 ? "UTC" : "My phone's time" }.accessibilityLabel("Times")
                 Heading(title: "Lock Screen and privacy")
@@ -85,8 +100,7 @@ struct SettingsPage: View {
     private var watchState: String {
         if store.watch.denied { return "Location access is off for this app, so Live watch cannot run." }
         guard store.watch.running else { return "Starting" }
-        let last = store.checked.map { "Watching. Last look \(ago($0, from: Now.date)). " } ?? "Watching. "
-        return last + "If you swipe the app away or restart the iPhone, it stops until you open the app again. A notification tells you."
+        return store.checked.map { "Watching. Last look \(ago($0, from: Now.date))." } ?? "Watching."
     }
 
     private func toggle(_ title: String, _ note: String, _ value: Binding<Bool>) -> some View {

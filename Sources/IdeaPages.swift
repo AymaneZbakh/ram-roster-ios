@@ -86,7 +86,14 @@ struct WakePage: View {
 
     var body: some View {
         let plan = WakePlan(report: duty.report, ready: ready, travel: travel), phone = Times(utc: false)
+        let zulu = Times(utc: true), differs = zulu.time(plan.report) != phone.time(plan.report)
         SheetPage(title: "Wake-up planner") {
+            // The rest of the app may be in UTC. An alarm set an hour wrong is the one mistake this page must not cause.
+            Label(phoneClock(at: plan.wake), systemImage: "clock").font(.subheadline.weight(.semibold))
+                .foregroundStyle(differs ? Color.amberText : .secondary)
+                .padding(.horizontal, 14).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                .background(differs ? Color.amberCard : .card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.top, 6)
             Card {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Wake up, \(Times.long(phone.day(plan.wake)))").font(.subheadline).foregroundStyle(.secondary)
@@ -96,9 +103,9 @@ struct WakePage: View {
                 Line()
                 line("Leave home", phone.time(plan.leave))
                 Line()
-                line("Report\(duty.steps.first.map { " at \($0.from)" } ?? "")", phone.time(plan.report))
+                line("Report\(duty.steps.first.map { " at \($0.from)" } ?? "")", phone.time(plan.report), note: differs ? "\(zulu.time(plan.report)) UTC" : "")
             }
-            .padding(.top, 6)
+            .padding(.top, 10)
             Card {
                 stepper("To get ready", $ready)
                 Line()
@@ -109,7 +116,7 @@ struct WakePage: View {
                 }
             }
             .padding(.top, 12)
-            Text("Shown in your phone's time. If a refresh brings a new report time, the reminders move with it. They are notifications, silent when your phone is: keep your usual alarm.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text("If a refresh brings a new report time, the reminders move with it. They are notifications, silent when your phone is: keep your usual alarm.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
         .presentationDetents([.large])
         .onChange(of: [ready, travel, remind ? 1 : 0]) { Task { await store.spread() } }
@@ -123,8 +130,14 @@ struct WakePage: View {
         Task { if await Alerts.ask() { remind = true } else { refused = true } }
     }
 
-    private func line(_ name: String, _ value: String) -> some View {
-        HStack { Text(name); Spacer(); Text(value).fontWeight(.semibold).monospacedDigit().contentTransition(.numericText()) }.padding(.horizontal, 16).padding(.vertical, 12).accessibilityElement(children: .combine)
+    private func line(_ name: String, _ value: String, note: String = "") -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(name)
+            Spacer()
+            if !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+            Text(value).fontWeight(.semibold).monospacedDigit().contentTransition(.numericText())
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12).accessibilityElement(children: .combine)
     }
 
     private func stepper(_ name: String, _ value: Binding<Int>) -> some View {
