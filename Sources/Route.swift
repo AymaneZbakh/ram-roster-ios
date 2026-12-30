@@ -46,17 +46,21 @@ struct RouteArc: View {
         let dot: CGFloat = small ? 7 : 12, plane: CGFloat = small ? 19 : 28, width: CGFloat = small ? 2 : 2.5
         GeometryReader { geo in
             let curve = Curve(size: geo.size, dot: dot, plane: plane)
+            // The line stops short of the plane on both sides.
+            let room = Double(plane / max(1, geo.size.width)), ahead = min(1, place + room * 0.62), behind = max(0, place - room * 0.5)
+            let trail = LinearGradient(colors: [.white.opacity(0.25), .white], startPoint: .leading, endPoint: UnitPoint(x: max(0.05, place), y: 0.5))
             Alive { seconds in
+                let flow = -8.1 * seconds.truncatingRemainder(dividingBy: 1), sway = sin(seconds * 1.7) * (small ? 0.8 : 1.4)
                 ZStack {
                     // The dots flow towards the destination, one step a second.
-                    curve.path.trim(from: min(1, place + plane * 0.62 / geo.size.width), to: 1)
-                        .stroke(Color.rose, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, 8], dashPhase: -8.1 * seconds.truncatingRemainder(dividingBy: 1)))
+                    curve.path.trim(from: ahead, to: 1)
+                        .stroke(Color.rose, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, 8], dashPhase: flow))
                     // What is already flown, brighter near the plane.
-                    curve.path.trim(from: 0, to: max(0, place - plane * 0.5 / geo.size.width))
-                        .stroke(LinearGradient(colors: [.white.opacity(0.25), .white], startPoint: .leading, endPoint: UnitPoint(x: max(0.05, place), y: 0.5)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    curve.path.trim(from: 0, to: behind)
+                        .stroke(trail, style: StrokeStyle(lineWidth: width, lineCap: .round))
                     Circle().fill(.white).frame(width: dot, height: dot).position(curve.point(0))
                     Circle().fill(.white).frame(width: dot, height: dot).position(curve.point(1))
-                    Image(systemName: "airplane").font(.system(size: plane)).offset(y: sin(seconds * 1.7) * (small ? 0.8 : 1.4)).modifier(OnCurve(place: place, curve: curve))
+                    Image(systemName: "airplane").font(.system(size: plane)).offset(y: sway).modifier(OnCurve(place: place, curve: curve))
                 }
             }
         }
@@ -114,12 +118,12 @@ struct RouteArc: View {
 struct RedLight: View {
     var body: some View {
         Alive { seconds in
-            let turn = seconds * 0.45
+            let turn = seconds * 0.45, across = 0.5 * cos(turn), down = 0.12 + 0.2 * sin(turn * 0.7)
             GeometryReader { geo in
                 ZStack {
                     Color.brand
-                    RadialGradient(colors: [Color(red: 0.32, green: 0, blue: 0.09).opacity(0.6), .clear], center: UnitPoint(x: 0.5 - 0.55 * cos(turn), y: 1.05), startRadius: 0, endRadius: geo.size.width * 0.75)
-                    RadialGradient(colors: [Color(red: 1, green: 0.42, blue: 0.48).opacity(0.3), .clear], center: UnitPoint(x: 0.5 + 0.5 * cos(turn), y: 0.12 + 0.2 * sin(turn * 0.7)), startRadius: 0, endRadius: geo.size.width * 0.6)
+                    RadialGradient(colors: [Color(red: 0.32, green: 0, blue: 0.09).opacity(0.6), .clear], center: UnitPoint(x: 0.5 - across, y: 1.05), startRadius: 0, endRadius: geo.size.width * 0.75)
+                    RadialGradient(colors: [Color(red: 1, green: 0.42, blue: 0.48).opacity(0.3), .clear], center: UnitPoint(x: 0.5 + across, y: down), startRadius: 0, endRadius: geo.size.width * 0.6)
                 }
             }
         }
