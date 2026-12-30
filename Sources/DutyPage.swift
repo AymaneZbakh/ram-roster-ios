@@ -36,7 +36,10 @@ struct DutyPage: View {
                 VStack(alignment: .leading, spacing: 0) { details(duty) }
                     .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 32)
                     .frame(maxWidth: 700).frame(maxWidth: .infinity)
-                    .background(Color.base, in: UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
+                    .background {
+                        // Goes on far below the last card, or else the red behind the page shows under a short duty.
+                        UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous).fill(Color.base).padding(.bottom, -3000)
+                    }
             }
         }
         .background { VStack(spacing: 0) { Color.brand; Color.base }.ignoresSafeArea() }
@@ -144,8 +147,12 @@ struct DutyPage: View {
             }
             Text("From aviationweather.gov").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 8)
         }
-        ForEach(crews(duty), id: \.title) { crew in
-            Heading(title: "Crew", note: crew.title)
+        let groups = crews(duty)
+        if groups.isEmpty, duty.kind == .standby || duty.kind == .training {
+            Text("RAM's roster names nobody else for this \(duty.kind == .standby ? "reserve" : "session").").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+        }
+        ForEach(groups, id: \.title) { crew in
+            Heading(title: duty.kind == .standby ? "On reserve with you" : "Crew", note: crew.title)
             Card {
                 ForEach(crew.mates) { mate in
                     let isMe = mate.id == store.roster?.crewId
@@ -179,13 +186,16 @@ struct DutyPage: View {
 
     /// Flights with the same people share one card.
     private func crews(_ duty: Duty) -> [(title: String, mates: [Mate])] {
-        let order = ["CDB", "OPL", "CC", "CA"]
+        let order = ["CDB", "OPL", "EF", "CC", "CA"], me = store.roster?.crewId
+        func sorted(_ crew: [Mate]) -> [Mate] {
+            crew.enumerated().sorted { (order.firstIndex(of: $0.element.position) ?? 9, $0.offset) < (order.firstIndex(of: $1.element.position) ?? 9, $1.offset) }.map(\.element)
+        }
         var found: [(title: String, mates: [Mate])] = []
         for flight in duty.flights where !flight.crew.isEmpty && !flight.cancelled {
-            let mates = flight.crew.enumerated().sorted { (order.firstIndex(of: $0.element.position) ?? 9, $0.offset) < (order.firstIndex(of: $1.element.position) ?? 9, $1.offset) }.map(\.element)
+            let mates = sorted(flight.crew)
             if let n = found.firstIndex(where: { Set($0.mates) == Set(mates) }) { found[n].title += ", \(flight.number)" } else { found.append((flight.number, mates)) }
         }
-        if found.isEmpty, duty.crew.count > 1 { found.append(("", duty.crew)) }
+        if duty.flights.isEmpty, duty.crew.contains(where: { $0.id != me }) { found.append(("", sorted(duty.crew.filter { duty.kind != .standby || $0.id != me }))) }
         return found
     }
 }
@@ -287,7 +297,7 @@ struct MateView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(isMe ? "You" : mate.name).fontWeight(mate.isPilot ? .semibold : .regular).lineLimit(2)
+            Text(isMe ? "You" : mate.name).fontWeight(mate.isPilot || mate.position == "EF" ? .semibold : .regular).lineLimit(2)
             Spacer(minLength: 8)
             Text(mate.role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).opacity(isMe ? 0 : 1).accessibilityHidden(true)

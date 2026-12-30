@@ -30,7 +30,9 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(trip.destination, "CDG")
         XCTAssertEqual(trip.steps[1].crew.map(\.name), ["Youssef Alami", "Nadia Bennis", "Karim Tazi", "Lina Fassi", "Sami Testeur"])
         XCTAssertEqual([trip.steps[2].hotel, roster.duties[0].steps[2].hotel], ["Hotel Test CR7 - COCKPIT CREW BOOKING", "Crew Hotel Paris"])
-        XCTAssertEqual(roster.duties[9].crew.map(\.name), ["Youssef Alami", "Sami Testeur"])
+        XCTAssertEqual(roster.duties[9].crew.map { "\($0.name), \($0.role)" }, ["Reda Lahlou, Examiner", "Youssef Alami, Captain", "Sami Testeur, First officer"])
+        XCTAssertEqual(roster.duties[6].crew.map(\.name), ["Omar Idrissi", "Hicham Sefrioui", "Sara Kettani", "Sami Testeur"])
+        XCTAssertEqual(roster.duties[2].crew, [])
         XCTAssertEqual(Set(roster.duties.map(\.id)).count, 14)
     }
 
@@ -50,6 +52,28 @@ final class RosterTests: XCTestCase {
         XCTAssertTrue(first.passenger && first.cancelled)
         XCTAssertEqual(first.status, "ETD: +0:21")
         XCTAssertTrue(roster.duties[1].allDay)
+    }
+
+    /// Nobody has seen yet where RAM puts the names of a reserve: any list inside the duty counts, and nobody appears twice.
+    func testFindsThePeopleOfAReserveInAnyList() throws {
+        let idrissi = #"{"crewId":7005,"givenNames":"OMAR","surname":"IDRISSI"#
+        let reserve = try made(#"{"type":"trip","standbyGroup":{"members":[\#(idrissi)"},{"crewId":7008,"givenNames":"HICHAM","surname":"SEFRIOUI","position":{"id":"OPL"}}]},"activities":[{"type":"ground-task","isStandby":true,"startTime":"2026-12-19T00:00:00Z","endTime":"2026-12-19T06:00:00Z","activityCode":{"id":"RV7","description":"RESERVE 7"},"otherCrew":[\#(idrissi)","position":"CDB"}]}]}"#).duties[0]
+        XCTAssertEqual(reserve.title, "Reserve 7")
+        XCTAssertEqual(Set(reserve.crew.map { "\($0.name), \($0.role)" }), ["Omar Idrissi, Captain", "Hicham Sefrioui, First officer"])
+        XCTAssertEqual(reserve.crew.count, 2)
+    }
+
+    /// After an update of the app, the roster saved by the version before still opens without a connection.
+    func testOpensARosterSavedByAnOlderVersion() throws {
+        let now = try roster()
+        XCTAssertEqual(try JSONDecoder().decode(Roster.self, from: JSONEncoder().encode(now)), now)
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(now)) as? [String: Any])
+        saved["duties"] = try XCTUnwrap(saved["duties"] as? [[String: Any]]).map { $0.filter { !["trip", "role", "details", "crew"].contains($0.key) } }
+        let opened = try JSONDecoder().decode(Roster.self, from: JSONSerialization.data(withJSONObject: saved))
+        XCTAssertEqual(opened.duties.map(\.id), now.duties.map(\.id))
+        XCTAssertEqual(opened.duties.map(\.steps), now.duties.map(\.steps))
+        // The missing names are not a change of the roster.
+        XCTAssertEqual(now.changes(since: opened, now: evening), [])
     }
 
     func testRefusesWhatIsNotARoster() {
@@ -239,7 +263,7 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual(trip[1].notes, "All times UTC/Zulu\nTrip: F760_20261215_51000\nDuration: 19:25h\nHotel: Hotel Test CR7 - COCKPIT CREW BOOKING")
         func notes(_ title: String) -> String? { events.last { $0.title == title }?.notes }
         XCTAssertEqual(notes("🔁 Reserve 3 (OPL)"), "All times UTC/Zulu\nTrip: F0_20261219_51000\nDuration: 8:00h\nCode: RV3 — RESERVE 3")
-        XCTAssertEqual(notes("📚 Simulator (OPL)"), "All times UTC/Zulu\nTrip: F0_20261224_51000\nDuration: 4:00h\nCode: FB — FULL FLIGHT\nCDB: YOUSSEF ALAMI (7001)\nOPL: SAMI TESTEUR (4242)")
+        XCTAssertEqual(notes("📚 Simulator (OPL)"), "All times UTC/Zulu\nTrip: F0_20261224_51000\nDuration: 4:00h\nCode: FB — FULL FLIGHT\nCDB: YOUSSEF ALAMI (7001)\nOPL: SAMI TESTEUR (4242)\nEF: REDA LAHLOU (7009)")
         XCTAssertEqual(notes("🗓 Leave"), "All times UTC/Zulu\nDuration: 24:00h\nCode: CA — CONGE ANNUEL")
         XCTAssertEqual(events.filter(\.allDay).count, 4)
         // Late, without an aircraft or a crew yet: no empty lines. A cancelled flight is not in the calendar.

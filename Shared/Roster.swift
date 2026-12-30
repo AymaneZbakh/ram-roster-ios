@@ -14,6 +14,7 @@ struct Mate: Codable, Hashable, Identifiable {
         switch position {
         case "CDB": "Captain"
         case "OPL": "First officer"
+        case "EF": "Examiner"
         case "CC": "Purser"
         case "CA": "Cabin crew"
         case "DH": "Passenger"
@@ -64,7 +65,7 @@ struct Duty: Codable, Hashable, Identifiable {
     var trip = ""
     var role = ""
     var details = ""
-    /// The people of a duty without a flight, such as a simulator.
+    /// The people of a duty without a flight, such as a simulator or a reserve.
     var crew: [Mate] = []
 
     var flights: [Step] { steps.filter { $0.kind == .flight } }
@@ -74,6 +75,35 @@ struct Duty: Codable, Hashable, Identifiable {
     var destination: String { steps.first { $0.kind == .layover }?.from ?? flights.first?.to ?? "" }
     /// Days to rest, not to work.
     var isFree: Bool { kind == .off || kind == .leave }
+}
+
+extension Duty {
+    private enum CodingKeys: String, CodingKey { case id, kind, title, code, start, end, allDay, steps, trip, role, details, crew }
+
+    /// A roster saved by an older version of the app lacks the newer values. It must open all the same, even offline.
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ usual: T) throws -> T { try box.decodeIfPresent(T.self, forKey: key) ?? usual }
+        self.init(id: try box.decode(String.self, forKey: .id), kind: try box.decode(Kind.self, forKey: .kind), title: try box.decode(String.self, forKey: .title),
+                  code: try value(.code, ""), start: try box.decode(Date.self, forKey: .start), end: try box.decode(Date.self, forKey: .end), allDay: try value(.allDay, false),
+                  steps: try value(.steps, []), trip: try value(.trip, ""), role: try value(.role, ""), details: try value(.details, ""), crew: try value(.crew, []))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(id, forKey: .id)
+        try box.encode(kind, forKey: .kind)
+        try box.encode(title, forKey: .title)
+        try box.encode(code, forKey: .code)
+        try box.encode(start, forKey: .start)
+        try box.encode(end, forKey: .end)
+        try box.encode(allDay, forKey: .allDay)
+        try box.encode(steps, forKey: .steps)
+        try box.encode(trip, forKey: .trip)
+        try box.encode(role, forKey: .role)
+        try box.encode(details, forKey: .details)
+        try box.encode(crew, forKey: .crew)
+    }
 }
 
 struct Roster: Codable, Hashable {
@@ -130,11 +160,25 @@ private func times(_ json: [String: Any]) -> (start: Date, end: Date)? {
     return (start, max(start, portalDate(json["endTime"]) ?? start.addingTimeInterval(minutes * 60)))
 }
 
-private func people(_ json: [String: Any]) -> [Mate] {
-    (json["assignedCrew"] as? [[String: Any]] ?? []).map {
-        let position = $0["position"]
-        return Mate(id: text($0["crewId"]), first: text($0["givenNames"]).capitalized, last: text($0["surname"]).capitalized,
-                    position: (text((position as? [String: Any])?["id"] ?? position)).uppercased())
+private func people(_ json: [String: Any]) -> [Mate] { (json["assignedCrew"] as? [[String: Any]] ?? []).map(person) }
+
+private func person(_ json: [String: Any]) -> Mate {
+    let position = json["position"]
+    return Mate(id: text(json["crewId"]), first: text(json["givenNames"]).capitalized, last: text(json["surname"]).capitalized,
+                position: (text((position as? [String: Any])?["id"] ?? position)).uppercased())
+}
+
+/// Everybody named anywhere in a duty, once each: for a reserve or a simulator the names may sit in another list than a flight's crew.
+private func everyone(in json: Any) -> [Mate] {
+    func search(_ value: Any) -> [Mate] {
+        if let list = value as? [Any] { return list.flatMap(search) }
+        guard let part = value as? [String: Any] else { return [] }
+        if !text(part["surname"]).isEmpty { return [person(part)] }
+        return part.keys.sorted().flatMap { search(part[$0]!) }
+    }
+    return search(json).reduce(into: []) { found, mate in
+        guard let n = found.firstIndex(where: { mate.id.isEmpty ? $0.name == mate.name : $0.id == mate.id }) else { return found.append(mate) }
+        if found[n].position.isEmpty { found[n].position = mate.position }
     }
 }
 
@@ -184,10 +228,7 @@ private extension Duty {
         case .other: title = description.isEmpty ? (code.isEmpty ? "Duty" : code) : description.sentence
         }
 
-        if kind != .flight {
-            let everyone = ([json] + parts + parts.flatMap { $0["activities"] as? [[String: Any]] ?? [] }).flatMap(people)
-            crew = everyone.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        }
+        if kind != .flight { crew = everyone(in: json) }
 
         allDay = steps.isEmpty && (json["isWholeDayActivity"] as? Bool == true || end.timeIntervalSince(start) >= 1439 * 60)
         let first = steps.first { $0.kind == .flight }

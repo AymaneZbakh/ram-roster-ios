@@ -207,6 +207,46 @@ final class UsingTheAppTests: AppCase {
         picture("16 duty dark")
     }
 
+    /// Who is with you on a reserve and in the simulator.
+    func testThePeopleOfAReserveAndASimulator() {
+        portal("reset")
+        start(madeUpDay)
+        func open(_ duty: String) {
+            let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", duty)).firstMatch
+            for _ in 0..<5 where !line.isHittable { app.swipeUp() }
+            line.tap()
+            sleep(2)
+        }
+        open("Reserve 3")
+        for words in ["On reserve with you", "Omar Idrissi", "Hicham Sefrioui", "First officer", "Sara Kettani"] { see(words) }
+        picture("29 reserve")
+        close()
+        open("Simulator")
+        for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "Captain"] { see(words) }
+        picture("30 simulator")
+    }
+
+    /// The red of the top showed again in the middle of the screen when a duty had little to say.
+    func testNoRedUnderAShortDuty() {
+        portal("reset")
+        portal("version=short")
+        start(madeUpDay)
+        app.buttons["boarding pass"].tap()
+        see("Send times")
+        sleep(2)
+        picture("31 short duty")
+        XCTAssertFalse(redInTheMiddle(from: 0.4), "Red shows below the last card")
+    }
+
+    /// Looks for the red of the page down the middle of the screen, from this part of its height to the bottom.
+    private func redInTheMiddle(from part: Double) -> Bool {
+        let picture = XCUIScreen.main.screenshot().image.cgImage!, height = picture.height
+        let paper = CGContext(data: nil, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        paper.draw(picture, in: CGRect(x: -picture.width / 2, y: 0, width: picture.width, height: height))
+        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
+        return (Int(Double(height) * part)..<height).contains { bytes[$0 * 4] > 160 && bytes[$0 * 4 + 1] < 70 && bytes[$0 * 4 + 2] < 100 }
+    }
+
     /// The red card moves by itself: the plane takes off, then the light and the dots go on.
     func testTheRedCardIsAlive() {
         portal("reset")
