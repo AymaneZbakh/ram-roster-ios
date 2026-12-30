@@ -58,6 +58,13 @@ jobs:
           case "${{ inputs.what }}" in screens) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests;; card) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests/testTheRedCardIsAlive;; watch) ONLY=-only-testing:RAMRosterUITests/LiveWatchTests;; ipad) ONLY=-only-testing:RAMRosterUITests/PadTests;; widget) ONLY=-only-testing:RAMRosterUITests/WidgetTests;; *) ONLY="-only-testing:RAMRosterUITests -skip-testing:RAMRosterUITests/WidgetTests";; esac
           xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster $ONLY -destination "id=$SIM" -derivedDataPath build -resultBundlePath use.xcresult 2>&1 | tee use.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 use.log; exit 1; }
           kill $PORTAL
+      - name: Keep what the simulated iPhone says about the widgets
+        if: always() && (inputs.what == 'widget' || inputs.what == 'everything')
+        run: |
+          mkdir -p shots/logs
+          cp ~/Library/Logs/DiagnosticReports/*.ips shots/logs/ 2>/dev/null || true
+          xcrun simctl spawn "$SIM" log show --last 15m --style compact --info --predicate 'process == "RosterWidget" OR ((process == "chronod" OR process == "SpringBoard") AND eventMessage CONTAINS[c] "ramroster")' > all.txt || true
+          wc -l all.txt; (head -1500 all.txt; echo "[...]"; tail -1500 all.txt) > shots/logs/widgets.txt; ls -la shots/logs
       - if: always()
         run: mkdir -p shots; for R in unit use; do [ -d $R.xcresult ] && xcrun xcresulttool export attachments --path $R.xcresult --output-path shots/$R; done; ls -R shots | head -60
       - if: always()

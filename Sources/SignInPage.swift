@@ -11,6 +11,8 @@ struct SignInPage: View {
     @FocusState private var field: Field?
     private enum Field { case user, password }
     private var typing: Bool { field != nil }
+    /// An iPad on its side is not high, and its keyboard takes half of it.
+    private var tight: Bool { typing && UIDevice.current.userInterfaceIdiom == .pad }
 
     private var ready: Bool { !user.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !store.checking }
 
@@ -19,7 +21,7 @@ struct SignInPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 // While you type, the page makes room: both boxes and the button stay above the keyboard.
                 if !typing { LogoTile(size: 76).padding(.top, 56).transition(.opacity) }
-                Text("Your roster,\nalways with you").font(.largeTitle.weight(.bold)).padding(.top, 24).padding(.bottom, typing ? 24 : 0).accessibilityAddTraits(.isHeader)
+                Text(tight ? "Your roster" : "Your roster,\nalways with you").font(.largeTitle.weight(.bold)).padding(.top, tight ? 12 : 24).padding(.bottom, typing ? 24 : 0).accessibilityAddTraits(.isHeader)
                 if !typing { Text("Sign in once with your Royal Air Maroc account. The app then fetches your roster by itself.").foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 28).transition(.opacity) }
                 label("Username")
                 TextField("", text: $user).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()

@@ -49,6 +49,12 @@ class AppCase: XCTestCase {
         return (0..<height).map { [bytes[$0 * 4], bytes[$0 * 4 + 1], bytes[$0 * 4 + 2]] }
     }
 
+    /// Light or dark for the whole iPhone. The Mac does it: the switch of XCTest changes nothing on these iPhones.
+    func theme(_ dark: Bool) {
+        portal(dark ? "theme=dark" : "theme=light")
+        sleep(4)
+    }
+
     /// Whether most of the screen is dark.
     var isDark: Bool {
         let line = middleOfTheScreen()
@@ -284,11 +290,10 @@ final class UsingTheAppTests: AppCase {
             usleep(400_000)
         }
         XCTAssertEqual(Set(looks).count, 5, "The red card stands still")
-        XCUIDevice.shared.appearance = .dark
-        sleep(3)
+        theme(true)
         picture("27b red card, dark")
-        XCUIDevice.shared.appearance = .light
-        sleep(2)
+        XCTAssertTrue(isDark, "The app does not follow the dark theme")
+        theme(false)
         pass.tap()
         picture("28 duty opening")
         see("AT 760 to CDG")
@@ -538,6 +543,31 @@ final class WidgetTests: AppCase {
         sleep(20)
     }
 
+    /// How many points of the wide widget are letters: dark ones on white, or white ones on black and on glass.
+    private func letters(white: Bool) -> Int {
+        let picture = XCUIScreen.main.screenshot().image.cgImage!, width = picture.width, height = picture.height
+        let paper = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        paper.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = paper.data!.assumingMemoryBound(to: UInt8.self)
+        var found = 0
+        for y in height * 35 / 100 ..< height * 51 / 100 {
+            for x in width / 10 ..< width * 9 / 10 {
+                let one = bytes + (y * width + x) * 4
+                if (0..<3).allSatisfy({ white ? one[$0] > 225 : one[$0] < 60 }) { found += 1 }
+            }
+        }
+        return found
+    }
+
+    /// The picture, once iOS has drawn the widgets. A widget that stays empty is a failure.
+    private func widgets(_ name: String, white: Bool) {
+        let start = Date()
+        while letters(white: white) < 1500, Date().timeIntervalSince(start) < 90 { sleep(3) }
+        sleep(2)
+        picture(name)
+        XCTAssertGreaterThan(letters(white: white), 1500, "\(name): the wide widget is empty")
+    }
+
     func testOnTheHomeScreen() {
         portal("reset")
         portal("version=soon")
@@ -565,15 +595,15 @@ final class WidgetTests: AppCase {
         }
         phone.buttons["Done"].firstMatch.tap()
         sleep(2)
-        picture("73 widgets, light")
-        XCUIDevice.shared.appearance = .dark
-        sleep(10)
+        widgets("73 widgets, light", white: false)
+        theme(true)
+        sleep(6)
         picture("73b widgets, dark theme")
         homeScreen("Dark")
-        picture("73c widgets, dark icons")
+        widgets("73c widgets, dark icons", white: true)
         homeScreen("Clear", "Dark")
-        picture("74 widgets, clear and dark")
-        XCUIDevice.shared.appearance = .light
+        widgets("74 widgets, clear and dark", white: true)
+        theme(false)
         homeScreen("Clear", "Light")
         picture("75 widgets, clear and light")
     }

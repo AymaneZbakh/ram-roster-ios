@@ -1,6 +1,6 @@
 """A made-up crew portal and sign-in page for the tests, with the same steps as the real ones. Every name and flight is invented.
 Usage: portal.py [YYYY-MM-DD]   The day is "today" in the made-up roster."""
-import json, sys, threading, uuid
+import json, os, subprocess, sys, threading, uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -83,6 +83,7 @@ class Portal(Handler):
         path = urlparse(self.path)
         if path.path == "/control":
             state.update({k: v[0] for k, v in parse_qs(path.query).items()})
+            if state.get("theme") in ("light", "dark"): subprocess.run(["xcrun", "simctl", "ui", os.environ["SIM"], "appearance", state.pop("theme")], timeout=20)
             if path.query == "reset": state.update(version="first", mode="ok", tries=0, looks=0); sessions.clear()
             return self.answer(json.dumps(state), "application/json")
         if path.path == "/home": return self.answer("<h1>Portal</h1>")
