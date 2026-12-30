@@ -17,9 +17,9 @@ extension View {
         }
     }
 
-    /// Keeps a bar above scrolling content, which fades out under it.
-    func pinnedBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-        calmEdges().modifier(FloatingBar(edge: .top, bar: bar()))
+    /// Keeps a bar above scrolling content, which fades out under it, into the sky if the page has one.
+    func pinnedBar<Bar: View>(sky: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
+        calmEdges().modifier(FloatingBar(edge: .top, sky: sky, bar: bar()))
     }
 
     /// iOS turns its own edge effect dark when something red scrolls under it, even in light mode. The app draws the top fade itself.
@@ -41,13 +41,14 @@ extension View {
 
 private struct FloatingBar<Bar: View>: ViewModifier {
     let edge: VerticalEdge
+    let sky: Bool
     let bar: Bar
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: edge, spacing: 0) {
             // Always in the page's own light or dark look, whatever scrolls underneath.
-            bar.background { EdgeFade(edge: edge) }.environment(\.colorScheme, scheme)
+            bar.background { EdgeFade(edge: edge, sky: sky) }.environment(\.colorScheme, scheme)
         }
     }
 }
@@ -56,21 +57,26 @@ private struct FloatingBar<Bar: View>: ViewModifier {
 /// screen to just inside the bar, then clearing slowly at first and faster towards the page, until 15 points past the bar.
 struct EdgeFade: View {
     let edge: VerticalEdge
-    private let color = Color.base
+    var sky = false
 
     private var stops: [Gradient.Stop] {
         (0...8).map { step in
             let t = Double(step) / 8
-            return Gradient.Stop(color: color.opacity(1 - pow(t, 1.5)), location: t)
+            return Gradient.Stop(color: .black.opacity(1 - pow(t, 1.5)), location: t)
         }
     }
 
     var body: some View {
         let top = edge == .top
-        VStack(spacing: 0) {
-            if top { color }
-            LinearGradient(stops: stops, startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top).frame(height: 61)
-            if !top { color }
+        Group {
+            if sky { Sky() } else { Color.base }
+        }
+        .mask {
+            VStack(spacing: 0) {
+                if top { Color.black }
+                LinearGradient(stops: stops, startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top).frame(height: 61)
+                if !top { Color.black }
+            }
         }
         .padding(top ? .bottom : .top, -15)
         .ignoresSafeArea(edges: top ? [.top, .horizontal] : [.bottom, .horizontal])

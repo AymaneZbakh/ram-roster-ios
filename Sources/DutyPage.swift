@@ -53,8 +53,8 @@ struct DutyPage: View {
             }
             .frame(maxWidth: 700).frame(maxWidth: .infinity)
         }
-        .background(Color.base)
-        .pinnedBar {
+        .background { Sky().ignoresSafeArea() }
+        .pinnedBar(sky: true) {
             HStack {
                 Color.clear.frame(width: 46, height: 46)
                 Spacer()
@@ -72,7 +72,7 @@ struct DutyPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(duty)).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Text(summary(duty)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(summary(duty)).font(.subheadline).foregroundStyle(Color.onSky)
                 }
                 .padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 16)
                 details(duty)
@@ -119,13 +119,13 @@ struct DutyPage: View {
                         Text(count(flights))
                         Text(block(flights))
                     }
-                    .font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
+                    .font(.subheadline).foregroundStyle(Color.onSky).padding(.top, 6)
                     Spacer()
                     place(duty.destination, .trailing)
                 }
             } else {
                 Text(duty.title).font(.custom("Montserrat-ExtraBold", size: 32, relativeTo: .largeTitle)).multilineTextAlignment(.center)
-                if !duty.allDay { Text("\(times.span(duty.start, duty.end))\(times.isUTC ? " UTC" : "")").font(.title3).foregroundStyle(.secondary) }
+                if !duty.allDay { Text("\(times.span(duty.start, duty.end))\(times.isUTC ? " UTC" : "")").font(.title3).foregroundStyle(Color.onSky) }
             }
         }
         .padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 22)
@@ -135,7 +135,7 @@ struct DutyPage: View {
     private func place(_ code: String, _ side: HorizontalAlignment) -> some View {
         VStack(alignment: side, spacing: 0) {
             Text(code).font(.custom("Montserrat-ExtraBold", size: 38, relativeTo: .largeTitle)).tracking(-1)
-            Text(Airports.city(code)).font(.subheadline).foregroundStyle(.secondary)
+            Text(Airports.city(code)).font(.subheadline).foregroundStyle(Color.onSky)
         }
     }
 

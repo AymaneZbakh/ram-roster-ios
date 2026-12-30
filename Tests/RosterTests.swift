@@ -424,6 +424,39 @@ final class LooksTests: XCTestCase {
             add(picture)
         }
     }
+
+    /// The sky behind an open duty: blue at the top, then the page's own white or black.
+    @MainActor func testTheSky() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            for (device, width, height) in [("iPhone", 402.0, 700.0), ("iPad", 1194.0, 834.0)] {
+                func draw(_ height: Double) throws -> UIImage {
+                    try XCTUnwrap(ImageRenderer(content: Sky().frame(width: width, height: height).environment(\.colorScheme, scheme)).uiImage)
+                }
+                let whole = try draw(height), strip = try draw(110), name = "61 sky \(device) \(scheme == .dark ? "dark" : "light")"
+                let picture = XCTAttachment(image: whole)
+                (picture.name, picture.lifetime) = (name, .keepAlways)
+                add(picture)
+                let top = try color(whole, 4, 1), bottom = try color(whole, 4, height - 4)
+                XCTAssertGreaterThan(top[2], top[0] + 25, "\(name) is not blue at the top")
+                for value in bottom { XCTAssertEqual(value, scheme == .dark ? 0 : 244, accuracy: 6, "\(name) does not end in the colour of the page") }
+                // The bar at the top draws its own strip of sky over the page: it must fit what is under it.
+                for x in stride(from: 10, to: width, by: 37) {
+                    for y in [5.0, 30, 60, 80] {
+                        for (a, b) in zip(try color(whole, x, y), try color(strip, x, y)) { XCTAssertEqual(a, b, accuracy: 4, "\(name) at \(x), \(y)") }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Red, green and blue of one point.
+    private func color(_ image: UIImage, _ x: Double, _ y: Double) throws -> [Int] {
+        let whole = try XCTUnwrap(image.cgImage), point = try XCTUnwrap(whole.cropping(to: CGRect(x: Int(x), y: Int(y), width: 1, height: 1)))
+        let paper = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        paper.draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let bytes = try XCTUnwrap(paper.data).assumingMemoryBound(to: UInt8.self)
+        return (0..<3).map { Int(bytes[$0]) }
+    }
 }
 
 /// Signs in to the made-up portal of .github/portal.py, which must be running.

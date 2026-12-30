@@ -47,8 +47,8 @@ struct CalendarPage: View {
             .frame(maxWidth: 700).frame(maxWidth: .infinity)
         }
         .refreshable { await store.refresh() } }
-        .background(Color.base)
-        .pinnedBar { TopBar(month: $month, times: times) }
+        .background { PageBack(side: side) }
+        .pinnedBar(sky: side != nil) { TopBar(month: $month, times: times) }
         .sensoryFeedback(.selection, trigger: picked)
         .alert("Calendar access is off", isPresented: $refused) {
             Button("Open Settings") { openSettings() }
