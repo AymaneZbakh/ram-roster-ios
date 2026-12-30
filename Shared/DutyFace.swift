@@ -18,6 +18,8 @@ struct DutyNow {
     }
 
     var name: String { allDay ? day : coming.name }
+    /// Where the whole word does not fit.
+    var shortName: String { ["Departure": "Dep.", "Arrival": "Arr."][name] ?? name }
     var time: String { allDay ? "All day" : times.time(coming.at) }
     var wait: String { allDay && days <= 0 ? "today" : until(coming.at, from: date, exact: false) }
 
@@ -118,7 +120,11 @@ struct DutyFace: View {
     private func small(_ duty: DutyNow) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                Text(duty.name).font(.system(size: 13)).foregroundStyle(.secondary).minimumScaleFactor(0.7)
+                ViewThatFits(in: .horizontal) {
+                    Text(duty.name)
+                    Text(duty.shortName)
+                }
+                .font(.system(size: 13)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 WaitPill(text: duty.wait, size: 12)
             }
@@ -187,7 +193,7 @@ struct RingFace: View {
             Ring(done: duty?.done ?? 0) {
                 if let duty {
                     Text(duty.isFlight ? duty.item.to : duty.item.title).font(.block(23)).tracking(-0.5).minimumScaleFactor(0.4)
-                    Text(duty.wait).font(.system(size: 12, weight: .semibold)).modifier(Accent())
+                    Text(duty.wait).font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.6).modifier(Accent())
                 }
             }
             if let duty {
@@ -214,7 +220,7 @@ private struct Ring<Middle: View>: View {
                 Circle().trim(from: min(1, done + gap), to: min(1, 1 - max(0, gap - done))).stroke(Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
                 Circle().trim(from: max(0, done + gap - 1), to: max(0, done - gap)).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)).modifier(Accent())
                 Image(systemName: "airplane").font(.system(size: plane, weight: .semibold)).offset(y: -size / 2).rotationEffect(.degrees(360 * done)).modifier(Accent()).accessibilityHidden(true)
-                VStack(spacing: 0) { middle }.padding(.horizontal, size * 0.13)
+                VStack(spacing: 0) { middle }.padding(.horizontal, size * 0.12)
             }
             .frame(width: size, height: size).position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
