@@ -18,7 +18,7 @@ struct RosterPage: View {
                     if let roster = store.roster {
                         if month == Month(today) {
                             if let next = roster.next(now) {
-                                Button { open(.duty(next.duty.id)) } label: { BoardingPass(next: next, now: now, times: times, me: roster.crewId) }.buttonStyle(Pressed()).accessibilityIdentifier("boarding pass")
+                                Button { open(.duty(next.duty.id)) } label: { BoardingPass(next: next, now: now, times: times) }.buttonStyle(Pressed()).accessibilityIdentifier("boarding pass")
                             }
                             NewsCard(now: now, times: times) { open(.changes) }
                         }
@@ -107,8 +107,6 @@ struct BoardingPass: View {
     let next: Next
     let now: Date
     let times: Times
-    /// Your crew number.
-    let me: String
 
     private var duty: Duty { next.duty }
 
@@ -154,17 +152,7 @@ struct BoardingPass: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 12)
-            let details = Self.details(next, me: me)
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                ForEach(Array(stride(from: 0, to: details.count, by: 2)), id: \.self) { n in
-                    GridRow {
-                        detail(details[n])
-                        if n + 1 < details.count { detail(details[n + 1]) }
-                    }
-                }
-            }
-            .padding(.horizontal, 20).padding(.top, details.isEmpty ? 0 : 12).padding(.bottom, 16)
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
         }
         .foregroundStyle(.white)
         .background { RedLight() }
@@ -187,30 +175,6 @@ struct BoardingPass: View {
             }
             .font(.subheadline).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
         }
-    }
-
-    private func detail(_ one: (String, String)) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(one.0).font(.footnote).foregroundStyle(Color.rose)
-            Text(one.1).font(.headline)
-        }
-        .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// What a boarding pass says about the traveller and the trip, as far as RAM's roster knows it. It has no gate and no seat.
-    static func details(_ next: Next, me: String) -> [(String, String)] {
-        let crew = next.flight?.crew ?? next.duty.crew
-        var found: [(String, String)] = []
-        if let mine = crew.first(where: { $0.id == me }) {
-            found += [("Name", mine.name), ("Position", next.flight?.passenger == true ? "Passenger" : mine.role)]
-        }
-        if let pilot = crew.first(where: { $0.isPilot && $0.id != me }) { found.append((pilot.role, pilot.name)) }
-        if let flight = next.flight {
-            if !flight.aircraft.isEmpty { found.append(("Type", flight.aircraft)) }
-            if let stay = next.duty.steps.first(where: { $0.start >= flight.end }), stay.kind == .layover { found.append(("Layover", "\(stay.from), \(hm(stay.minutes))")) }
-            if !flight.status.isEmpty { found.append(("Status", flight.status)) }
-        }
-        return found
     }
 
     private var facts: [(String, String)] {

@@ -101,11 +101,6 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(roster.next(evening)?.flight?.number, "AT 760")
         XCTAssertEqual(roster.next(date("2026-12-15T20:00"))?.flight?.number, "AT 761")
         XCTAssertEqual(roster.next(date("2026-12-18T12:00"))?.duty.title, "Reserve 3")
-        func details(_ now: String) throws -> [String] { BoardingPass.details(try XCTUnwrap(roster.next(date(now))), me: "4242").map { "\($0.0): \($0.1)" } }
-        XCTAssertEqual(try details("2026-12-14T17:00"), ["Name: Sami Testeur", "Position: First officer", "Captain: Youssef Alami", "Type: 738", "Layover: CDG, 19:25"])
-        // The way back has no layover, and a reserve has no crew to show.
-        XCTAssertEqual(try details("2026-12-15T20:00"), ["Name: Sami Testeur", "Position: First officer", "Captain: Youssef Alami", "Type: 7M8"])
-        XCTAssertEqual(try details("2026-12-18T12:00"), [])
         // Leave is not a duty.
         XCTAssertNil(roster.next(date("2026-12-28T12:00")))
         XCTAssertEqual(["2026-12-14T17:42", "2026-12-14T18:00", "2026-12-14T18:12", "2026-12-15T06:59", "2026-12-17T07:00"].map { until(date($0), from: evening) }, ["in 42 min", "in 1 h", "in 1 h 12 min", "in 14 h", "in 3 days"])
