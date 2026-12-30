@@ -12,12 +12,16 @@ class AppCase: XCTestCase {
 
     @discardableResult func portal(_ words: String) -> [String: Any] {
         var found: [String: Any] = [:]
-        let done = expectation(description: "portal")
-        URLSession.shared.dataTask(with: URL(string: "http://localhost:8765/control?\(words)")!) { data, _, _ in
-            found = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            done.fulfill()
-        }.resume()
-        wait(for: [done], timeout: 10)
+        // The first call on a test Mac that just started can get lost, so it is made again.
+        for _ in 0..<3 where found.isEmpty {
+            let done = XCTestExpectation(description: "portal")
+            URLSession.shared.dataTask(with: URLRequest(url: URL(string: "http://localhost:8765/control?\(words)")!, timeoutInterval: 20)) { data, _, _ in
+                found = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                done.fulfill()
+            }.resume()
+            _ = XCTWaiter().wait(for: [done], timeout: 25)
+        }
+        XCTAssertFalse(found.isEmpty, "The made-up portal does not answer")
         return found
     }
 
