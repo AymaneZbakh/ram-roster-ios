@@ -37,6 +37,8 @@ struct RouteArc: View {
     /// From 0 to 1 during the flight, nothing before and after.
     var progress: Double?
     var small = false
+    /// White on the red card. On a white or black page the app's red, without the shadow.
+    var color = Color.white
     @State private var place = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -48,19 +50,19 @@ struct RouteArc: View {
             let curve = Curve(size: geo.size, dot: dot, plane: plane)
             // The line stops short of the plane on both sides.
             let room = Double(plane / max(1, geo.size.width)), ahead = min(1, place + room * 0.62), behind = max(0, place - room * 0.5)
-            let trail = LinearGradient(colors: [.white.opacity(0.25), .white], startPoint: .leading, endPoint: UnitPoint(x: max(0.05, place), y: 0.5))
+            let trail = LinearGradient(colors: [color.opacity(0.25), color], startPoint: .leading, endPoint: UnitPoint(x: max(0.05, place), y: 0.5))
             Alive { seconds in
                 let flow = -8.1 * seconds.truncatingRemainder(dividingBy: 1), sway = sin(seconds * 1.7) * (small ? 0.8 : 1.4)
                 ZStack {
                     // The dots flow towards the destination, one step a second.
                     curve.path.trim(from: ahead, to: 1)
-                        .stroke(Color.rose, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, 8], dashPhase: flow))
+                        .stroke(color == .white ? Color.rose : color, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.1, 8], dashPhase: flow))
                     // What is already flown, brighter near the plane.
                     curve.path.trim(from: 0, to: behind)
                         .stroke(trail, style: StrokeStyle(lineWidth: width, lineCap: .round))
-                    Circle().fill(.white).frame(width: dot, height: dot).position(curve.point(0))
-                    Circle().fill(.white).frame(width: dot, height: dot).position(curve.point(1))
-                    Image(systemName: "airplane").font(.system(size: plane)).shadow(color: Color(red: 0.25, green: 0, blue: 0.06).opacity(0.5), radius: 3, y: 4).offset(y: sway).modifier(OnCurve(place: place, curve: curve))
+                    Circle().fill(color).frame(width: dot, height: dot).position(curve.point(0))
+                    Circle().fill(color).frame(width: dot, height: dot).position(curve.point(1))
+                    Image(systemName: "airplane").font(.system(size: plane)).foregroundStyle(color).shadow(color: color == .white ? Color(red: 0.25, green: 0, blue: 0.06).opacity(0.5) : .clear, radius: 3, y: 4).offset(y: sway).modifier(OnCurve(place: place, curve: curve))
                 }
             }
         }

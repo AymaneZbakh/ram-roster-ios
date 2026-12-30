@@ -474,8 +474,16 @@ final class PadTests: AppCase {
         // The next duty is open from the start, and nothing covers the list.
         see("AT 760 to CDG")
         XCTAssertFalse(app.buttons["Close"].exists)
+        // Placed like Ma Paie: logo, month in the middle and refresh in one row at the top, the menu at the bottom.
+        let screen = app.windows.firstMatch.frame, month = app.staticTexts["December 2026"].firstMatch.frame, refresh = app.buttons["Refresh"].firstMatch.frame, menu = app.buttons["Calendar"].firstMatch.frame
         sleep(1)
         picture("50 iPad")
+        XCTAssertEqual(month.midX, screen.midX, accuracy: 12, "The month is not in the middle")
+        XCTAssertGreaterThan(refresh.maxX, screen.maxX - 24, "Refresh is not on the right")
+        XCTAssertEqual(month.midY, refresh.midY, accuracy: 4)
+        XCTAssertGreaterThan(menu.minY, screen.maxY - 110, "The menu is not at the bottom")
+        // The route is drawn once, on the red card. The duty next to it only names it.
+        see("CMN → CDG → CMN, 2 flights")
         let brussels = app.buttons.matching(NSPredicate(format: "label CONTAINS 'CMN → BRU'")).firstMatch
         for _ in 0..<4 where !brussels.isHittable { app.scrollViews.firstMatch.swipeUp() }
         brussels.tap()

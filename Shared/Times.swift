@@ -84,6 +84,8 @@ struct Times: Equatable {
     static func brief(_ day: Day) -> String { write(day.noon, "d MMM", .gmt) }
     /// "15 December"
     static func full(_ day: Day) -> String { write(day.noon, "d MMMM", .gmt) }
+    /// "Tuesday 15 December"
+    static func named(_ day: Day) -> String { write(day.noon, "EEEE d MMMM", .gmt) }
     /// "December 2026"
     static func title(_ month: Month) -> String { write(month.first.noon, "MMMM yyyy", .gmt) }
 

@@ -127,6 +127,8 @@ struct RootView: View {
             SettingsPage(open: show)
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Page.settings)
         }
+        // As in Ma Paie, an iPad has its menu at the bottom with the words under the icons, like an iPhone.
+        .environment(\.horizontalSizeClass, isPad ? .compact : width)
         .sensoryFeedback(.selection, trigger: page)
         .sensoryFeedback(.selection, trigger: chosen)
         .sensoryFeedback(.impact(weight: .light), trigger: sheet) { _, new in new != nil }
@@ -166,6 +168,8 @@ struct TopBar: View {
     var body: some View {
         HStack(spacing: 12) {
             LogoTile()
+            // iPad: the logo on the left, the month in the middle, refresh on the right.
+            if isPad { Spacer(minLength: 0) }
             HStack(spacing: 0) {
                 arrow("chevron.left", "Previous month", -1)
                 Text(Times.title(month)).font(.headline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
@@ -177,7 +181,7 @@ struct TopBar: View {
             }
             .frame(height: 46)
             .glass(Capsule(), interactive: true)
-            .frame(maxWidth: 360)
+            .frame(maxWidth: isPad ? 420 : 360)
             Spacer(minLength: 0)
             Button { Task { await store.refresh() } } label: {
                 RefreshIcon(busy: store.checking, done: done).frame(width: 21, height: 21).frame(width: 46, height: 46).contentShape(Circle())

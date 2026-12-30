@@ -16,15 +16,11 @@ struct Columns<Page: View>: View {
     var body: some View {
         if let side {
             GeometryReader { geo in
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     page.frame(width: min(460, max(372, geo.size.width * 0.46)))
-                    Group {
-                        if let duty = side.duty { DutyPage(id: duty, times: times, inPane: true).id(duty) } else {
-                            Text("Choose a duty to see it here").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.card)
-                        }
+                    if let duty = side.duty { DutyPage(id: duty, times: times, inPane: true).id(duty) } else {
+                        Text("Choose a duty to see it here").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                    .padding(.trailing, 16).padding(.top, 16).padding(.bottom, 12)
                 }
             }
         } else { page }

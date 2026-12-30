@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Everything about one duty: the route on red, then the timeline, the weather and the crew.
+/// Everything about one duty: the route, then the timeline, the weather and the crew.
 struct DutyPage: View {
     enum Extra: Identifiable, Hashable {
         case wake, family, colleague(String)
@@ -11,7 +11,7 @@ struct DutyPage: View {
     @Environment(\.dismiss) private var dismiss
     let id: String
     let times: Times
-    /// On the right of an iPad there is nothing to close.
+    /// On the right of an iPad there is nothing to close, and the red card on the left already draws the route.
     var inPane = false
     @State private var extra: Extra?
     @State private var weather: [String: Metar] = [:]
@@ -30,36 +30,9 @@ struct DutyPage: View {
     }
 
     private func page(_ duty: Duty) -> some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                header(duty)
-                VStack(alignment: .leading, spacing: 0) { details(duty) }
-                    .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 32)
-                    .frame(maxWidth: 700).frame(maxWidth: .infinity)
-                    .background {
-                        // Goes on far below the last card, or else the red behind the page shows under a short duty.
-                        UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous).fill(Color.base).padding(.bottom, -3000)
-                    }
-            }
+        Group {
+            if inPane { pane(duty) } else { sheet(duty) }
         }
-        .background { VStack(spacing: 0) { Color.brand; Color.base }.ignoresSafeArea() }
-        .pinnedBar(over: .brand) {
-            HStack {
-                Color.clear.frame(width: 46, height: 46)
-                Spacer()
-                Text(dates(duty)).font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if inPane { Color.clear.frame(width: 46, height: 46) } else {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(.white, in: Circle()).contentShape(Circle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Close")
-                }
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
-        }
-        .presentationBackground(Color.brand)
         .tint(Color.brandText)
         .sheet(item: $extra) { extra in
             switch extra {
@@ -72,6 +45,59 @@ struct DutyPage: View {
         .task(id: airports(duty)) { weather = await Weather.latest(airports(duty).compactMap(Airports.icao)) }
     }
 
+    private func sheet(_ duty: Duty) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                header(duty)
+                VStack(alignment: .leading, spacing: 0) { details(duty) }.padding(.horizontal, 16).padding(.bottom, 32)
+            }
+            .frame(maxWidth: 700).frame(maxWidth: .infinity)
+        }
+        .background(Color.base)
+        .pinnedBar {
+            HStack {
+                Color.clear.frame(width: 46, height: 46)
+                Spacer()
+                Text(dates(duty)).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                RoundButton(icon: "xmark", label: "Close") { dismiss() }
+            }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+        }
+        .presentationBackground(Color.base)
+    }
+
+    private func pane(_ duty: Duty) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title(duty)).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    Text(summary(duty)).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 16)
+                details(duty)
+            }
+            .padding(.leading, 4).padding(.trailing, 16).padding(.top, 6).padding(.bottom, 24)
+            .frame(maxWidth: 700, alignment: .leading).frame(maxWidth: .infinity)
+        }
+    }
+
+    /// "Tuesday 15 December" or "15 to 16 December"
+    private func title(_ duty: Duty) -> String {
+        let zone = duty.allDay ? TimeZone.gmt : times.zone, first = Day(duty.start, zone)
+        return dates(duty) == Times.full(first) ? Times.named(first) : dates(duty)
+    }
+
+    /// "CMN → CDG → CMN, 2 flights, 6:15 block"
+    private func summary(_ duty: Duty) -> String {
+        let flights = duty.flights.filter { !$0.cancelled }
+        guard let first = flights.first else { return duty.allDay ? duty.title : "\(duty.title), \(times.span(duty.start, duty.end))\(times.isUTC ? " UTC" : "")" }
+        return "\(([first.from] + flights.map(\.to)).joined(separator: " → ")), \(count(flights)), \(block(flights))"
+    }
+
+    private func count(_ flights: [Step]) -> String { flights.count == 1 ? "1 flight" : "\(flights.count) flights" }
+    private func block(_ flights: [Step]) -> String { "\(hm(flights.map(\.block).reduce(0, +))) block" }
+
     private func dates(_ duty: Duty) -> String {
         let zone = duty.allDay ? TimeZone.gmt : times.zone
         let first = Day(duty.start, zone), last = max(first, Day(duty.end.addingTimeInterval(-1), zone))
@@ -79,43 +105,41 @@ struct DutyPage: View {
         return first.month == last.month ? "\(first.day) to \(Times.full(last))" : "\(Times.full(first)) to \(Times.full(last))"
     }
 
-    // MARK: Red part
+    // MARK: The route
 
     @ViewBuilder private func header(_ duty: Duty) -> some View {
         let flights = duty.flights.filter { !$0.cancelled }
         VStack(spacing: 4) {
             if let first = flights.first {
-                RouteArc(progress: first.progress(Now.date)).frame(height: 84).padding(.horizontal, 26)
+                RouteArc(progress: first.progress(Now.date), color: .brandText).frame(height: 84).padding(.horizontal, 26)
                 HStack(alignment: .top) {
                     place(first.from, .leading)
                     Spacer()
                     VStack(spacing: 1) {
-                        Text(flights.count == 1 ? "1 flight" : "\(flights.count) flights")
-                        Text("\(hm(flights.map(\.block).reduce(0, +))) block")
+                        Text(count(flights))
+                        Text(block(flights))
                     }
-                    .font(.subheadline).foregroundStyle(Color.rose).padding(.top, 6)
+                    .font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
                     Spacer()
                     place(duty.destination, .trailing)
                 }
             } else {
-                Text(duty.title).font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
-                if !duty.allDay { Text("\(times.span(duty.start, duty.end))\(times.isUTC ? " UTC" : "")").font(.title3).foregroundStyle(Color.rose) }
+                Text(duty.title).font(.custom("Montserrat-ExtraBold", size: 32, relativeTo: .largeTitle)).multilineTextAlignment(.center)
+                if !duty.allDay { Text("\(times.span(duty.start, duty.end))\(times.isUTC ? " UTC" : "")").font(.title3).foregroundStyle(.secondary) }
             }
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 18)
-        .frame(maxWidth: 700)
+        .padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 22)
         .accessibilityElement(children: .combine)
     }
 
     private func place(_ code: String, _ side: HorizontalAlignment) -> some View {
         VStack(alignment: side, spacing: 0) {
-            Text(code).font(.system(size: 38, weight: .bold)).tracking(-1)
-            Text(Airports.city(code)).font(.subheadline).foregroundStyle(Color.rose)
+            Text(code).font(.custom("Montserrat-ExtraBold", size: 38, relativeTo: .largeTitle)).tracking(-1)
+            Text(Airports.city(code)).font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
-    // MARK: Light part
+    // MARK: The details
 
     @ViewBuilder private func details(_ duty: Duty) -> some View {
         HStack(spacing: 10) {

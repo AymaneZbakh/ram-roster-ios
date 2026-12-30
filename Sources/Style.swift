@@ -18,8 +18,8 @@ extension View {
     }
 
     /// Keeps a bar above scrolling content, which fades out under it.
-    func pinnedBar<Bar: View>(over color: Color = .base, @ViewBuilder _ bar: () -> Bar) -> some View {
-        calmEdges().modifier(FloatingBar(edge: .top, color: color, bar: bar()))
+    func pinnedBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        calmEdges().modifier(FloatingBar(edge: .top, bar: bar()))
     }
 
     /// iOS turns its own edge effect dark when something red scrolls under it, even in light mode. The app draws the top fade itself.
@@ -41,14 +41,13 @@ extension View {
 
 private struct FloatingBar<Bar: View>: ViewModifier {
     let edge: VerticalEdge
-    let color: Color
     let bar: Bar
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: edge, spacing: 0) {
             // Always in the page's own light or dark look, whatever scrolls underneath.
-            bar.background { EdgeFade(edge: edge, color: color) }.environment(\.colorScheme, scheme)
+            bar.background { EdgeFade(edge: edge) }.environment(\.colorScheme, scheme)
         }
     }
 }
@@ -57,7 +56,7 @@ private struct FloatingBar<Bar: View>: ViewModifier {
 /// screen to just inside the bar, then clearing slowly at first and faster towards the page, until 15 points past the bar.
 struct EdgeFade: View {
     let edge: VerticalEdge
-    var color = Color.base
+    private let color = Color.base
 
     private var stops: [Gradient.Stop] {
         (0...8).map { step in
