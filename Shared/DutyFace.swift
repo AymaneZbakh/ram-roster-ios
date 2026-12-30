@@ -36,6 +36,17 @@ struct DutyNow {
     var shortDay: String { days <= 0 ? "Today" : Times.short(first) }
     var route: String { isFlight ? "\(item.from) → \(item.to)" : item.title }
 
+    /// The Lock Screen has room for one time: take-off, then landing.
+    var lockTime: Date { date < item.start ? item.start : item.end }
+    var lockClock: String { allDay ? "All day" : times.time(lockTime) }
+    /// "Thu 31 Dec, 08:00"
+    var lockWhen: String {
+        if allDay { return "\(Times.dated(first)), all day" }
+        return "\(Times.dated(times.day(lockTime))), \(date < item.start ? "" : isFlight ? "lands " : "until ")\(lockClock)"
+    }
+    /// "in 15 h", until take-off and not until report.
+    var lockWait: String { allDay ? wait : until(lockTime, from: date, exact: false) }
+
     /// The small line under the route.
     var detail: String {
         if allDay { return "" }
@@ -70,13 +81,13 @@ struct DutyFace: View {
     @ViewBuilder private func filled(_ duty: DutyNow) -> some View {
         switch family {
         case .accessoryInline:
-            Text("\(duty.route), \(duty.shortDay) \(duty.time)")
+            Text("\(duty.route), \(duty.shortDay) \(duty.lockClock)")
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: -1) {
                     Text(duty.isFlight ? duty.item.to : duty.item.title).font(.system(size: 13, weight: .bold)).widgetAccentable()
-                    Text(duty.time).font(.system(size: 18, weight: .bold))
+                    Text(duty.lockClock).font(.system(size: 18, weight: .bold))
                     Text(duty.shortDay).font(.system(size: 11, weight: .medium))
                 }
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7)
@@ -84,8 +95,17 @@ struct DutyFace: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Text(duty.route).font(.headline).widgetAccentable()
-                Text("\(duty.day)\(duty.isFlight ? ", \(duty.item.number)" : "")")
-                Text(duty.allDay ? "All day" : "\(duty.name) \(duty.time), \(duty.wait)")
+                if duty.isFlight { Text(duty.item.number) }
+                // Date, take-off and countdown on one line, or the countdown on a line of its own.
+                ViewThatFits(in: .horizontal) {
+                    Text("\(duty.lockWhen), \(duty.lockWait)")
+                    Text("\(duty.lockWhen), \(duty.lockWait)").font(.system(size: 11))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(duty.lockWhen)
+                        Text(duty.lockWait)
+                    }
+                }
+                .fontWeight(.semibold)
             }
             .font(.caption).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
         case .systemSmall: small(duty)

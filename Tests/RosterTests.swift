@@ -337,16 +337,18 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual([before.name, before.time, before.wait, before.detail], ["Report", "07:00", "in 14 h", "Tomorrow, dep. 08:00"])
         XCTAssertEqual(before.done, 10.0 / 24, accuracy: 0.001)
         XCTAssertEqual(before.place, 0.5)
+        XCTAssertEqual([before.lockWhen, before.lockWait], ["Tue 15 Dec, 08:00", "in 15 h"], "The Lock Screen counts to take-off")
         let reported = try at("2026-12-15T07:30")
         XCTAssertEqual([reported.name, reported.time, reported.wait, reported.detail], ["Departure", "08:00", "in 30 min", "AT 760, lands 11:05"])
         XCTAssertEqual(reported.done, 0.5, accuracy: 0.001)
         let flying = try at("2026-12-15T09:32")
         XCTAssertEqual([flying.name, flying.time], ["Arrival", "11:05"])
         XCTAssertEqual(flying.place, 0.497, accuracy: 0.001)
+        XCTAssertEqual(flying.lockWhen, "Tue 15 Dec, lands 11:05")
         let layover = try at("2026-12-15T20:00")
         XCTAssertEqual([layover.route, layover.name, layover.time], ["CDG → CMN", "Report", "07:00"])
         let whole = DutyNow(item: .init(title: "Medical", number: "", from: "", to: "", report: date("2026-12-16T00:00"), start: date("2026-12-16T00:00"), end: date("2026-12-17T00:00"), allDay: true), date: evening, times: utc)
-        XCTAssertEqual([whole.name, whole.time, whole.detail], ["Wed 16", "All day", ""])
+        XCTAssertEqual([whole.name, whole.time, whole.detail, whole.lockWhen], ["Wed 16", "All day", "", "Wed 16 Dec, all day"])
     }
 
     func testThePlaneFollowsTheRealFlight() throws {
@@ -374,7 +376,7 @@ final class LooksTests: XCTestCase {
                         self.home(DutyFace(roster: roster, date: evening, family: .systemMedium), 338)
                         self.home(RingFace(roster: roster, date: evening), 158)
                         VStack(spacing: 14) {
-                            DutyFace(roster: roster, date: evening, family: .accessoryRectangular).frame(width: 172, height: 76)
+                            DutyFace(roster: roster, date: evening, family: .accessoryRectangular).frame(width: 160, height: 72)
                             DutyFace(roster: roster, date: evening, family: .accessoryCircular).frame(width: 76, height: 76).background(.white.opacity(0.2), in: Circle())
                         }
                         .environment(\.colorScheme, .dark).foregroundStyle(.white)
@@ -386,6 +388,7 @@ final class LooksTests: XCTestCase {
                         self.home(DutyFace(roster: full, date: date(moment), family: .systemSmall), 141, 141)
                         self.home(DutyFace(roster: full, date: date(moment), family: .systemMedium), 305, 141)
                         self.home(RingFace(roster: full, date: date(moment)), 141, 141)
+                        DutyFace(roster: full, date: date(moment), family: .accessoryRectangular).frame(width: 160, height: 72).environment(\.colorScheme, .dark).foregroundStyle(.white)
                     }
                 }
             }
