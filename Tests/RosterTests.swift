@@ -300,6 +300,17 @@ final class LooksTests: XCTestCase {
         return DutyFace(roster: roster, date: evening, family: family).padding(16).frame(width: width, height: 170).background(GlassBack()).clipShape(shape).containerShape(shape)
     }
 
+    func testThePlaneFollowsTheRealFlight() throws {
+        let leg = try XCTUnwrap(try roster().flights.first { $0.number == "AT 760" })
+        XCTAssertNil(leg.progress(evening))
+        XCTAssertEqual(try XCTUnwrap(leg.progress(date("2026-12-15T09:32"))), 0.497, accuracy: 0.001)
+        XCTAssertNil(leg.progress(date("2026-12-15T11:05")))
+        let curve = RouteArc.Curve(size: CGSize(width: 130, height: 38), dot: 7, plane: 19)
+        XCTAssertEqual([curve.point(0).x, curve.point(0.5).x, curve.point(1).x], [3.5, 65, 126.5])
+        XCTAssertEqual(curve.point(0.5).y, 9.5, accuracy: 0.01)
+        XCTAssertTrue(curve.angle(0.1).degrees < -10 && abs(curve.angle(0.5).degrees) < 0.01 && curve.angle(0.9).degrees > 10)
+    }
+
     /// Pictures of every widget shape, to look at.
     @MainActor func testPicturesOfTheWidgets() throws {
         let duties = try roster().coming(evening).map(\.duty)

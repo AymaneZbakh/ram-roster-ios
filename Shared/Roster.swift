@@ -45,6 +45,8 @@ struct Step: Codable, Hashable {
     var label = ""
 
     var minutes: Int { Int(end.timeIntervalSince(start) / 60) }
+    /// How much of it is behind, from 0 to 1, by its times. Nothing before and after.
+    func progress(_ now: Date) -> Double? { now > start && now < end ? now.timeIntervalSince(start) / end.timeIntervalSince(start) : nil }
 }
 
 struct Duty: Codable, Hashable, Identifiable {

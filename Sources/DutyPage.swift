@@ -82,7 +82,7 @@ struct DutyPage: View {
         let flights = duty.flights.filter { !$0.cancelled }
         VStack(spacing: 4) {
             if let first = flights.first {
-                RouteArc().frame(height: 84).padding(.horizontal, 26)
+                RouteArc(progress: first.progress(Now.date)).frame(height: 84).padding(.horizontal, 26)
                 HStack(alignment: .top) {
                     place(first.from, .leading)
                     Spacer()
@@ -187,26 +187,6 @@ struct DutyPage: View {
         }
         if found.isEmpty, duty.crew.count > 1 { found.append(("", duty.crew)) }
         return found
-    }
-}
-
-/// The dotted path between two cities, with a plane at the top.
-struct RouteArc: View {
-    var body: some View {
-        GeometryReader { geo in
-            let left = CGPoint(x: 6, y: geo.size.height - 8), right = CGPoint(x: geo.size.width - 6, y: geo.size.height - 8)
-            let middle = CGPoint(x: geo.size.width / 2, y: -geo.size.height * 0.62)
-            Path { p in
-                p.move(to: left)
-                p.addQuadCurve(to: right, control: middle)
-            }
-            .stroke(Color.rose, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.1, 9]))
-            ForEach([left.x, right.x], id: \.self) { Circle().fill(.white).frame(width: 12, height: 12).position(x: $0, y: left.y) }
-            // Half way along the curve.
-            Image(systemName: "airplane").font(.title).background { Circle().fill(Color.brand).frame(width: 46, height: 46) }
-                .position(x: geo.size.width / 2, y: (left.y + middle.y) / 2)
-        }
-        .accessibilityHidden(true)
     }
 }
 

@@ -18,7 +18,7 @@ struct RosterPage: View {
                     if let roster = store.roster {
                         if month == Month(today) {
                             if let next = roster.next(now) {
-                                Button { open(.duty(next.duty.id)) } label: { BoardingPass(next: next, now: now, times: times) }.buttonStyle(.plain).accessibilityIdentifier("boarding pass")
+                                Button { open(.duty(next.duty.id)) } label: { BoardingPass(next: next, now: now, times: times) }.buttonStyle(Pressed()).accessibilityIdentifier("boarding pass")
                             }
                             NewsCard(now: now, times: times) { open(.changes) }
                         }
@@ -124,7 +124,7 @@ struct BoardingPass: View {
     private var wait: String {
         if duty.report > now { return until(duty.report, from: now) }
         guard let flight = next.flight else { return "now" }
-        return flight.start > now ? "leaves \(until(flight.start, from: now))" : "in flight"
+        return flight.start > now ? "leaves \(until(flight.start, from: now))" : "lands \(until(flight.end, from: now))"
     }
 
     var body: some View {
@@ -133,7 +133,7 @@ struct BoardingPass: View {
                 HStack {
                     Text(next.flight.map { "\(day), \($0.number)" } ?? day).font(.subheadline.weight(.semibold))
                     Spacer()
-                    Text(wait).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).padding(.horizontal, 12).padding(.vertical, 5).background(.white, in: Capsule())
+                    Text(wait).contentTransition(.numericText()).animation(.snappy, value: wait).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).padding(.horizontal, 12).padding(.vertical, 5).background(.white, in: Capsule())
                 }
                 if let flight = next.flight { route(flight) } else {
                     Text(duty.title).font(.system(size: 38, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
@@ -155,7 +155,7 @@ struct BoardingPass: View {
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
         }
         .foregroundStyle(.white)
-        .background(Color.brand)
+        .background { RedLight() }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -164,12 +164,7 @@ struct BoardingPass: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(flight.from).fixedSize()
-                HStack(spacing: 6) {
-                    Capsule().fill(Color.rose).frame(height: 2)
-                    Image(systemName: "airplane").font(.title3)
-                    Capsule().fill(Color.rose).frame(height: 2)
-                }
-                .accessibilityHidden(true)
+                RouteArc(progress: flight.progress(now), small: true).frame(height: 38).padding(.bottom, 4)
                 Text(flight.to).fixedSize()
             }
             .font(.system(size: 46, weight: .bold)).tracking(-1.5)

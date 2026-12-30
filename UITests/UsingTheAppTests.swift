@@ -5,7 +5,7 @@ class AppCase: XCTestCase {
     let app = XCUIApplication()
     let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     static let password = "good \"word' of\\pass&=+"
-    var usual: [String] { ["-rosterURL", "http://localhost:8765/access/rs/crew/roster/v1", "-loginURL", "http://localhost:8766/", "-appearance", "light"] }
+    var usual: [String] { ["-rosterURL", "http://localhost:8765/access/rs/crew/roster/v1", "-loginURL", "http://localhost:8766/", "-appearance", "light", "-calm", "YES"] }
     let madeUpDay = ["-now", "2026-12-14T17:00:00Z", "-metar", "GMMN 141630Z 33012KT CAVOK 17/09 Q1024 NOSIG;LFPG 141630Z 24004KT 3000 BR BKN006 06/05 Q1021"]
 
     override func setUp() { continueAfterFailure = false }
@@ -203,6 +203,27 @@ final class UsingTheAppTests: AppCase {
         pass.tap()
         sleep(2)
         picture("16 duty dark")
+    }
+
+    /// The red card moves by itself: the plane takes off, then the light and the dots go on.
+    func testTheRedCardIsAlive() {
+        portal("reset")
+        start(madeUpDay)
+        app.terminate()
+        app.launchArguments = usual.dropLast(2) + madeUpDay
+        app.launch()
+        let pass = app.buttons["boarding pass"]
+        XCTAssertTrue(pass.waitForExistence(timeout: 20))
+        var looks: [Data] = []
+        for n in 1...5 {
+            looks.append(pass.screenshot().pngRepresentation)
+            picture("27 red card \(n)")
+            usleep(400_000)
+        }
+        XCTAssertEqual(Set(looks).count, 5, "The red card stands still")
+        pass.tap()
+        picture("28 duty opening")
+        see("AT 760 to CDG")
     }
 
     /// A flight of today, by the real clock, as Apple's Calendar shows it.
