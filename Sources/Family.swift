@@ -12,7 +12,8 @@ enum Family {
             return "\(duty.title) on \(Times.long(home.day(duty.start))), from \(home.time(duty.start)) to \(home.time(duty.end))."
         }
         let nights = duty.steps.filter { $0.kind == .layover }.compactMap { stay -> (city: String, count: Int)? in
-            let count = home.day(stay.start).days(to: home.day(stay.end))
+            // A night is one where you are there at 4 in the morning: landing at 02:00 and leaving that evening is one.
+            let count = home.day(stay.start.addingTimeInterval(-4 * 3600)).days(to: home.day(stay.end.addingTimeInterval(-4 * 3600)))
             return count > 0 ? (Airports.city(stay.from), count) : nil
         }
         // A day of short flights: the farthest place is not known, so all of them are named once.

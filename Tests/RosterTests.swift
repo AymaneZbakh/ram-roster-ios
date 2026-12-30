@@ -2,7 +2,7 @@ import XCTest
 @testable import RAMRoster
 
 private func date(_ text: String) -> Date { portalDate(text + ":00Z")! }
-private let utc = Times(utc: true), home = Times(zone: .casablanca)
+private let utc = Times(utc: true), home = Times(zone: .casablanca), paris = Times(zone: TimeZone(identifier: "Europe/Paris")!)
 private let evening = date("2026-12-14T17:00")
 private let december = Month(Day(year: 2026, month: 12, day: 14))
 private func dec(_ day: Int) -> Day { Day(year: 2026, month: 12, day: day) }
@@ -82,9 +82,12 @@ final class RosterTests: XCTestCase {
         let roster = try roster()
         XCTAssertEqual(roster.totals(december, utc), Totals(block: 2446, flights: 14, free: 15))
         XCTAssertEqual(hm(2446), "40:46")
-        // 22:30 UTC is 23:30 in Casablanca, still the 26th, and the flight back leaves at 02:10.
-        XCTAssertEqual(roster.entries(on: dec(26), home).map(\.entry.time), ["23:30 to 03:05"])
-        XCTAssertEqual(roster.entries(on: dec(28), home).map(\.entry.time), ["02:10 to 05:40"])
+        // 22:30 UTC is 23:30 in Paris, still the 26th, and the flight back leaves at 02:10.
+        XCTAssertEqual(roster.entries(on: dec(26), paris).map(\.entry.time), ["23:30 to 03:05"])
+        XCTAssertEqual(roster.entries(on: dec(28), paris).map(\.entry.time), ["02:10 to 05:40"])
+        // Morocco went back to GMT all year on 20 September 2026.
+        XCTAssertEqual(roster.entries(on: dec(26), home).map(\.entry.time), ["22:30 to 02:05"])
+        XCTAssertEqual([home.time(date("2026-06-15T12:00")), home.time(date("2026-09-21T12:00")), home.time(date("2027-06-15T12:00"))], ["13:00", "12:00", "12:00"])
         // Whole days stay on their date everywhere.
         XCTAssertEqual(roster.entries(on: dec(14), Times(zone: TimeZone(identifier: "America/New_York")!)).map(\.entry.title), ["Day off"])
     }
@@ -159,8 +162,8 @@ final class IdeasTests: XCTestCase {
     func testWakeUp() throws {
         let duties = try roster().coming(evening).map(\.duty)
         let plan = WakePlan(report: duties[0].report, ready: 50, travel: 50)
-        XCTAssertEqual([home.time(plan.wake), home.time(plan.leave)], ["06:20", "07:10"])
-        let reminders = WakePlan.reminders(duties, ready: 50, travel: 50, now: evening, times: home)
+        XCTAssertEqual([home.time(plan.wake), home.time(plan.leave)], ["05:20", "06:10"])
+        let reminders = WakePlan.reminders(duties, ready: 50, travel: 50, now: evening, times: paris)
         // Five duties with a report time: Paris, Brussels, Lisbon, simulator, Dakar. Not the reserve.
         XCTAssertEqual(reminders.count, 10)
         XCTAssertEqual(reminders[0], Reminder(date: date("2026-12-15T05:20"), title: "Time to wake up", body: "AT 760 to CDG. Report at 08:00, your phone's time."))
@@ -170,10 +173,10 @@ final class IdeasTests: XCTestCase {
 
     func testFamilyMessage() throws {
         let duties = try roster().duties
-        XCTAssertEqual(Family.message(duties[5]), "Flying to Paris on Tuesday 15 at 09:00. One night there. Back in Casablanca on Wednesday 16 at 12:10.")
-        XCTAssertEqual(Family.message(duties[7]), "Flying to Brussels on Sunday 20 at 10:00. Back in Casablanca the same day at 17:50.")
-        XCTAssertEqual(Family.message(duties[6]), "Reserve 3 on Saturday 19, from 07:00 to 15:00.")
-        XCTAssertEqual(Family.message(duties[10]), "Flying to Dakar on Saturday 26 at 23:30. One night there. Back in Casablanca on Monday 28 at 05:40.")
+        XCTAssertEqual(Family.message(duties[5]), "Flying to Paris on Tuesday 15 at 08:00. One night there. Back in Casablanca on Wednesday 16 at 11:10.")
+        XCTAssertEqual(Family.message(duties[7]), "Flying to Brussels on Sunday 20 at 09:00. Back in Casablanca the same day at 16:50.")
+        XCTAssertEqual(Family.message(duties[6]), "Reserve 3 on Saturday 19, from 06:00 to 14:00.")
+        XCTAssertEqual(Family.message(duties[10]), "Flying to Dakar on Saturday 26 at 22:30. One night there. Back in Casablanca on Monday 28 at 04:40.")
         XCTAssertEqual(Family.message(duties[11]), "Leave on Tuesday 29.")
     }
 

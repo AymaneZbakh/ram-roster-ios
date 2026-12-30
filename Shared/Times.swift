@@ -54,7 +54,11 @@ extension Calendar {
 }
 
 extension TimeZone {
-    static let casablanca = TimeZone(identifier: "Africa/Casablanca")!
+    /// Morocco went back to GMT all year on 20 September 2026. An iPhone that has not learned it yet still adds an hour.
+    static let casablanca: TimeZone = {
+        let zone = TimeZone(identifier: "Africa/Casablanca")!, after = Date(timeIntervalSince1970: 1_790_812_800)
+        return zone.secondsFromGMT(for: after) == 0 ? zone : .gmt
+    }()
 }
 
 /// Writes times and dates the same way everywhere in the app.

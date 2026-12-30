@@ -141,7 +141,7 @@ final class UsingTheAppTests: AppCase {
         picture("09 wake up")
         close()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Family'")).firstMatch.tap()
-        see("Flying to Paris on Tuesday 15 at 09:00. One night there. Back in Casablanca on Wednesday 16 at 12:10.")
+        see("Flying to Paris on Tuesday 15 at 08:00. One night there. Back in Casablanca on Wednesday 16 at 11:10.")
         sleep(1)
         picture("10 family")
         close()
