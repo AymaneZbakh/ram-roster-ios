@@ -35,6 +35,19 @@ struct WidgetRoster: Codable, Equatable {
 
     func next(_ now: Date) -> Item? { items.first { $0.end > now } }
 
+    /// When the widgets need a new picture during the next 24 hours: every hour for "in 14 h", every five minutes in the last hour before report,
+    /// departure and landing, at each change of colour, and every ten minutes in flight for the plane.
+    func moments(from now: Date) -> [Date] {
+        let end = now.addingTimeInterval(24 * 3600)
+        var dates = (0..<24).map { now.addingTimeInterval(Double($0) * 3600) }
+        for item in items where item.report.addingTimeInterval(-DutyNow.soon) < end {
+            for moment in Set([item.report, item.start, item.end]) { dates += (0...12).map { moment.addingTimeInterval(Double($0) * -300) } }
+            if item.allDay != true { dates += [DutyNow.soon, DutyNow.near].map { item.report.addingTimeInterval(-$0) } }
+            if !item.number.isEmpty { dates += stride(from: 0, to: item.end.timeIntervalSince(item.start), by: 600).map { item.start.addingTimeInterval($0) } }
+        }
+        return Set(dates).filter { $0 >= now && $0 < end }.sorted()
+    }
+
     private static var file: URL? { SharedBox.url?.appending(path: "next.json") }
 
     static func read() -> WidgetRoster? {

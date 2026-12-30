@@ -10,12 +10,21 @@ struct DutyNow {
     var isFlight: Bool { !item.number.isEmpty }
     var allDay: Bool { item.allDay == true }
 
-    /// The time to be ready for: report, then departure, then landing. `since` is when the wait for it began.
-    var coming: (name: String, at: Date, since: Date) {
-        if date < item.report { return (isFlight || item.report < item.start ? "Report" : "Starts", item.report, item.report.addingTimeInterval(-24 * 3600)) }
-        if date < item.start { return (isFlight ? "Departure" : "Starts", item.start, item.report) }
-        return (isFlight ? "Arrival" : "Ends", item.end, item.start)
+    /// The time to be ready for: report, then departure, then landing.
+    var coming: (name: String, at: Date) {
+        if date < item.report { return (isFlight || item.report < item.start ? "Report" : "Starts", item.report) }
+        if date < item.start { return (isFlight ? "Departure" : "Starts", item.start) }
+        return (isFlight ? "Arrival" : "Ends", item.end)
     }
+
+    /// How close it is. This gives the widgets their colour.
+    enum Stage { case calm, soon, near, running }
+    var stage: Stage {
+        if date >= item.start { return .running }
+        let left = item.report.timeIntervalSince(date)
+        return allDay || left > Self.soon ? .calm : left > Self.near ? .soon : .near
+    }
+    static let soon: TimeInterval = 6 * 3600, near: TimeInterval = 2 * 3600
 
     var name: String { allDay ? day : coming.name }
     /// Where the whole word does not fit.
@@ -23,10 +32,13 @@ struct DutyNow {
     var time: String { allDay ? "All day" : times.time(coming.at) }
     var wait: String { allDay && days <= 0 ? "today" : until(coming.at, from: date, exact: false) }
 
-    /// How much of the wait is behind, from 0 to 1.
+    /// The same without "in", for the middle of the ring.
+    var left: String { wait.hasPrefix("in ") ? String(wait.dropFirst(3)) : wait }
+
+    /// How full the ring is, from 0 to 1: it closes over the 24 hours before take-off, then once more with the flight.
     var done: Double {
-        let coming = self.coming, whole = coming.at.timeIntervalSince(coming.since)
-        return whole <= 0 ? 1 : min(1, max(0, date.timeIntervalSince(coming.since) / whole))
+        let begun = date >= item.start, from = begun ? item.start : item.start.addingTimeInterval(-24 * 3600), whole = (begun ? item.end : item.start).timeIntervalSince(from)
+        return whole <= 0 ? 1 : min(1, max(0, date.timeIntervalSince(from) / whole))
     }
 
     /// Where the plane is on its way: in the middle until the flight has begun.
@@ -126,7 +138,7 @@ struct DutyFace: View {
                 }
                 .font(.system(size: 13)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                WaitPill(text: duty.wait, size: 12)
+                WaitPill(text: duty.wait, size: 12, color: duty.stage.label)
             }
             Spacer(minLength: 0)
             Text(duty.time).font(.custom("Montserrat-Bold", fixedSize: 44)).tracking(-1.5).minimumScaleFactor(0.4)
@@ -175,25 +187,26 @@ struct DutyFace: View {
                     Text(duty.allDay ? duty.day : duty.time).font(.block(25)).tracking(-0.5)
                 }
                 Spacer()
-                WaitPill(text: duty.wait, size: 14)
+                WaitPill(text: duty.wait, size: 14, color: duty.stage.label)
             }
         }
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The countdown ring: it closes during the last day before report, then until departure, then with the flight.
+/// The countdown ring: it closes during the last day before take-off, from green to orange to red, then in blue with the flight.
+/// It has its own margins, smaller than those of iOS, so that the words stay clear of the ring.
 struct RingFace: View {
     let roster: WidgetRoster?
     let date: Date
 
     var body: some View {
         let duty = roster?.next(date).map { DutyNow(item: $0, date: date, times: Times(utc: roster?.utc ?? true)) }
-        VStack(spacing: 5) {
-            Ring(done: duty?.done ?? 0) {
+        VStack(spacing: 6) {
+            Ring(done: duty?.done ?? 0, color: duty?.stage.color ?? .quiet) {
                 if let duty {
                     Text(duty.isFlight ? duty.item.to : duty.item.title).font(.block(23)).tracking(-0.5).minimumScaleFactor(0.4)
-                    Text(duty.wait).font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.6).modifier(Accent())
+                    Text(duty.left).font(.system(size: 13, weight: .semibold)).minimumScaleFactor(0.6).modifier(Accent(color: duty.stage.color))
                 }
             }
             if let duty {
@@ -202,24 +215,25 @@ struct RingFace: View {
                 Text(roster == nil ? "Open Roster" : "No duty planned").font(.system(size: 14)).foregroundStyle(.secondary).minimumScaleFactor(0.7)
             }
         }
-        .lineLimit(1).frame(maxWidth: .infinity)
+        .lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 11).padding(.horizontal, 10)
         .accessibilityElement(children: .combine)
     }
 }
 
 private struct Ring<Middle: View>: View {
     let done: Double
+    let color: Color
     @ViewBuilder let middle: Middle
 
     var body: some View {
         GeometryReader { geo in
-            let plane: CGFloat = 19, line: CGFloat = 6, size = min(geo.size.width, geo.size.height) - plane, around = Double.pi * Double(size)
+            let plane: CGFloat = 18, line: CGFloat = 6.5, size = min(geo.size.width, geo.size.height) - plane, around = Double.pi * Double(size)
             // The line leaves room for the plane, before and after it.
             let gap = min(0.2, Double(plane * 0.55 + line) / max(1, around))
             ZStack {
                 Circle().trim(from: min(1, done + gap), to: min(1, 1 - max(0, gap - done))).stroke(Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
-                Circle().trim(from: max(0, done + gap - 1), to: max(0, done - gap)).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)).modifier(Accent())
-                Image(systemName: "airplane").font(.system(size: plane, weight: .semibold)).offset(y: -size / 2).rotationEffect(.degrees(360 * done)).modifier(Accent()).accessibilityHidden(true)
+                Circle().trim(from: max(0, done + gap - 1), to: max(0, done - gap)).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)).modifier(Accent(color: color))
+                Image(systemName: "airplane").font(.system(size: plane, weight: .semibold)).offset(y: -size / 2).rotationEffect(.degrees(360 * done)).modifier(Accent(color: color)).accessibilityHidden(true)
                 VStack(spacing: 0) { middle }.padding(.horizontal, size * 0.12)
             }
             .frame(width: size, height: size).position(x: geo.size.width / 2, y: geo.size.height / 2)
@@ -253,23 +267,32 @@ struct RouteMark: View {
     }
 }
 
-/// "in 14 h", white on red. With a clear or tinted Home Screen, on a lighter piece of the same glass.
+/// "in 14 h", white on the colour of the moment. With a clear or tinted Home Screen, on a lighter piece of the same glass.
 private struct WaitPill: View {
     let text: String
     let size: CGFloat
+    let color: Color
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         Text(text).font(.system(size: size, weight: .semibold)).foregroundStyle(.white).fixedSize()
             .padding(.horizontal, size * 0.72).padding(.vertical, size * 0.3)
-            .background(mode == .fullColor ? Color.brand : Color.primary.opacity(0.25), in: Capsule())
+            .background(mode == .fullColor ? color : Color.primary.opacity(0.25), in: Capsule())
     }
 }
 
-/// The app's red. With a clear or tinted Home Screen, iOS draws everything in white or in the chosen colour on its own glass.
+private extension DutyNow.Stage {
+    /// For lines and letters.
+    var color: Color { switch self { case .calm: .calm; case .soon: .soon; case .near: .brandText; case .running: .sea } }
+    /// Behind white letters, the same by day and by night.
+    var label: Color { switch self { case .calm: .calmLabel; case .soon: .soonLabel; case .near: .brand; case .running: .seaLabel } }
+}
+
+/// The app's red, or another colour. With a clear or tinted Home Screen, iOS draws everything in white or in the chosen colour on its own glass.
 private struct Accent: ViewModifier {
+    var color = Color.brandText
     @Environment(\.widgetRenderingMode) private var mode
-    func body(content: Content) -> some View { content.foregroundStyle(mode == .fullColor ? Color.brandText : .primary).widgetAccentable() }
+    func body(content: Content) -> some View { content.foregroundStyle(mode == .fullColor ? color : .primary).widgetAccentable() }
 }
 
 private extension Font {

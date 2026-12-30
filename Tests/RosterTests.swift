@@ -323,9 +323,9 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual(turn.angle(at: evening + 10), 720, accuracy: 0.01)
     }
 
-    @MainActor private func home(_ face: some View, _ width: CGFloat, _ height: CGFloat = 158) -> some View {
+    @MainActor private func home(_ face: some View, _ width: CGFloat, _ height: CGFloat = 158, margin: CGFloat = 16) -> some View {
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        return face.padding(16).frame(width: width, height: height).background(GlassBack()).clipShape(shape).containerShape(shape)
+        return face.padding(margin).frame(width: width, height: height).background(GlassBack()).clipShape(shape).containerShape(shape)
     }
 
     /// Report, then departure, then landing, then the flight home, all from what was saved before the app was closed.
@@ -335,15 +335,18 @@ final class LooksTests: XCTestCase {
         func at(_ text: String) throws -> DutyNow { DutyNow(item: try XCTUnwrap(saved.next(date(text))), date: date(text), times: utc) }
         let before = try at("2026-12-14T17:00")
         XCTAssertEqual([before.name, before.time, before.wait, before.detail], ["Report", "07:00", "in 14 h", "Tomorrow, dep. 08:00"])
-        XCTAssertEqual(before.done, 10.0 / 24, accuracy: 0.001)
+        XCTAssertEqual(before.left, "14 h", "The ring leaves \"in\" out")
+        XCTAssertEqual(before.done, 9.0 / 24, accuracy: 0.001, "The ring closes over the 24 hours before take-off")
+        XCTAssertEqual(try at("2026-12-14T07:00").done, 0)
         XCTAssertEqual(before.place, 0.5)
         XCTAssertEqual([before.tag, countdown(to: before.lockTime, from: evening), before.lockDate], ["TMRW", "15h 0m", "15 Dec, 08:00 UTC"], "The Lock Screen counts to take-off")
         let reported = try at("2026-12-15T07:30")
         XCTAssertEqual([reported.name, reported.time, reported.wait, reported.detail], ["Departure", "08:00", "in 30 min", "AT 760, lands 11:05"])
-        XCTAssertEqual(reported.done, 0.5, accuracy: 0.001)
+        XCTAssertEqual(reported.done, 23.5 / 24, accuracy: 0.001, "It does not start again at report")
         let flying = try at("2026-12-15T09:32")
         XCTAssertEqual([flying.name, flying.time], ["Arrival", "11:05"])
         XCTAssertEqual(flying.place, 0.497, accuracy: 0.001)
+        XCTAssertEqual(flying.done, 0.497, accuracy: 0.001)
         XCTAssertEqual([flying.tag, countdown(to: flying.lockTime, from: flying.date), flying.lockDate], ["LANDS", "1h 33m", "15 Dec, 11:05 UTC"])
         let now = date("2026-12-30T02:03"), leaves = date("2026-12-31T16:00")
         XCTAssertEqual([countdown(to: leaves, from: now), countdown(to: leaves, from: now, minutes: false), until(leaves, from: now)], ["1d 13h 57m", "1d 13h", "in 38 h"])
@@ -351,6 +354,24 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual([layover.route, layover.name, layover.time], ["CDG → CMN", "Report", "07:00"])
         let whole = DutyNow(item: .init(title: "Medical", number: "", from: "", to: "", report: date("2026-12-16T00:00"), start: date("2026-12-16T00:00"), end: date("2026-12-17T00:00"), allDay: true), date: evening, times: utc)
         XCTAssertEqual([whole.name, whole.time, whole.detail, whole.tag, whole.lockDate], ["Wed 16", "All day", "", "WED", "16 Dec"])
+    }
+
+    /// Green, orange from six hours before report, red from two hours before report until take-off, then blue.
+    func testTheWidgetChangesColour() throws {
+        let saved = WidgetRoster(try roster().coming(evening), evening, utc: true)
+        let steps: [(String, DutyNow.Stage)] = [("14T17:00", .calm), ("15T00:59", .calm), ("15T01:00", .soon), ("15T04:59", .soon), ("15T05:00", .near), ("15T07:59", .near), ("15T08:00", .running), ("15T11:04", .running)]
+        for (moment, stage) in steps {
+            let time = date("2026-12-" + moment)
+            XCTAssertEqual(DutyNow(item: try XCTUnwrap(saved.next(time)), date: time, times: utc).stage, stage, moment)
+        }
+        // A new picture is ready at each change, also when the duty is more than a day away.
+        let moments = saved.moments(from: evening)
+        for change in ["15T01:00", "15T05:00", "15T07:00", "15T08:00", "15T11:05"] { XCTAssertTrue(moments.contains(date("2026-12-" + change)), change) }
+        XCTAssertTrue(saved.moments(from: date("2026-12-14T02:00")).contains(date("2026-12-15T01:00")))
+        XCTAssertEqual(moments, moments.sorted())
+        XCTAssertEqual(moments.first, evening)
+        let whole = DutyNow(item: .init(title: "Medical", number: "", from: "", to: "", report: date("2026-12-15T00:00"), start: date("2026-12-15T00:00"), end: date("2026-12-16T00:00"), allDay: true), date: date("2026-12-14T23:00"), times: utc)
+        XCTAssertEqual(whole.stage, .calm, "A whole day has no time to hurry for")
     }
 
     func testThePlaneFollowsTheRealFlight() throws {
@@ -376,7 +397,7 @@ final class LooksTests: XCTestCase {
                     HStack(spacing: 14) {
                         self.home(DutyFace(roster: roster, date: evening, family: .systemSmall), 158)
                         self.home(DutyFace(roster: roster, date: evening, family: .systemMedium), 338)
-                        self.home(RingFace(roster: roster, date: evening), 158)
+                        self.home(RingFace(roster: roster, date: evening), 158, margin: 0)
                         VStack(spacing: 14) {
                             DutyFace(roster: roster, date: evening, family: .accessoryRectangular).frame(width: 160, height: 72)
                             DutyFace(roster: roster, date: evening, family: .accessoryCircular).frame(width: 76, height: 76).background(.white.opacity(0.2), in: Circle())
@@ -384,12 +405,12 @@ final class LooksTests: XCTestCase {
                         .environment(\.colorScheme, .dark).foregroundStyle(.white)
                     }
                 }
-                // The smallest iPad's sizes, an hour before report, before departure and in flight.
-                ForEach(["2026-12-15T06:00", "2026-12-15T07:20", "2026-12-15T10:20"], id: \.self) { moment in
+                // The smallest iPad's sizes: 20, 5 and 1 hour before report, before departure and in flight.
+                ForEach(["2026-12-14T11:00", "2026-12-15T02:00", "2026-12-15T06:00", "2026-12-15T07:20", "2026-12-15T10:20"], id: \.self) { moment in
                     HStack(spacing: 14) {
                         self.home(DutyFace(roster: full, date: date(moment), family: .systemSmall), 141, 141)
                         self.home(DutyFace(roster: full, date: date(moment), family: .systemMedium), 305, 141)
-                        self.home(RingFace(roster: full, date: date(moment)), 141, 141)
+                        self.home(RingFace(roster: full, date: date(moment)), 141, 141, margin: 0)
                         DutyFace(roster: full, date: date(moment), family: .accessoryRectangular).frame(width: 160, height: 72).environment(\.colorScheme, .dark).foregroundStyle(.white)
                     }
                 }

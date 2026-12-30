@@ -30,9 +30,8 @@ struct DutyProvider: TimelineProvider {
         completion(context.isPreview ? placeholder(in: context) : DutyEntry(date: .now, roster: .read()))
     }
 
-    /// One picture per hour for "in 14 h", one every five minutes in the last hour before report, departure and landing, and the plane moves every ten minutes.
     func getTimeline(in context: Context, completion: @escaping (Timeline<DutyEntry>) -> Void) {
-        let now = Date.now, roster = WidgetRoster.read(), end = now.addingTimeInterval(24 * 3600)
+        let now = Date.now, roster = WidgetRoster.read()
         if context.family == .accessoryRectangular {
             // The Lock Screen counts down minute by minute. New pictures are asked for before these run out; if iOS is late, it goes on without the minutes.
             let minute = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60 + 60)
@@ -40,12 +39,7 @@ struct DutyProvider: TimelineProvider {
             let later = (0..<84).map { DutyEntry(date: minute.addingTimeInterval(Double(180 + $0 * 15) * 60), roster: roster, exact: false) }
             return completion(Timeline(entries: [DutyEntry(date: now, roster: roster)] + soon + later, policy: .after(minute.addingTimeInterval(165 * 60))))
         }
-        var dates = (0..<24).map { now.addingTimeInterval(Double($0) * 3600) }
-        for item in roster?.items.prefix(3) ?? [] where item.report < end {
-            for moment in Set([item.report, item.start, item.end]) { dates += (0...12).map { moment.addingTimeInterval(Double($0) * -300) } }
-            if !item.number.isEmpty { dates += stride(from: 0, to: item.end.timeIntervalSince(item.start), by: 600).map { item.start.addingTimeInterval($0) } }
-        }
-        completion(Timeline(entries: Set(dates).filter { $0 >= now && $0 < end }.sorted().map { DutyEntry(date: $0, roster: roster) }, policy: .atEnd))
+        completion(Timeline(entries: (roster ?? WidgetRoster(utc: true, items: [])).moments(from: now).map { DutyEntry(date: $0, roster: roster) }, policy: .atEnd))
     }
 }
 
@@ -66,8 +60,9 @@ struct RingWidget: Widget {
                 .widgetURL(URL(string: "ramroster://next"))
         }
         .configurationDisplayName("Countdown ring")
-        .description("A ring that closes during the last day before report.")
+        .description("A ring that closes during the last day before take-off: green, orange, then red.")
         .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
     }
 }
 

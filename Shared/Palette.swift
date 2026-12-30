@@ -27,6 +27,10 @@ extension Color {
     static let violetText = pair(0x5B33A6, 0xC4AEF5)
     /// Ma Paie's green check mark.
     static let leaf = pair(0x1D7D46, 0x5CC489)
+    /// The widgets, more than six hours before report, then more than two. Their labels carry white letters.
+    static let calm = pair(0x17803F, 0x4CD07D), calmLabel = pair(0x17803F, 0x17803F)
+    static let soon = pair(0xB86200, 0xFFB340), soonLabel = pair(0xB86200, 0xB86200)
+    static let seaLabel = pair(0x1F6FCB, 0x1F6FCB)
     static let seaCard = pair(0xDDEAF9, 0x15293F)
     static let seaText = pair(0x17559C, 0x8FC1F7)
 }
