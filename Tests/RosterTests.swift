@@ -214,7 +214,7 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual(alami.mate.role, "Captain")
     }
 
-    func testCalendarHasNoNames() throws {
+    @MainActor func testCalendarHasNoNames() throws {
         let events = AppleCalendar.events(try roster())
         XCTAssertEqual(events.filter { $0.start >= date("2026-12-15T00:00") && $0.start < date("2026-12-17T00:00") }.map(\.title), ["AT 760 CMN → CDG", "Layover Paris", "AT 761 CDG → CMN"])
         XCTAssertEqual(events.filter(\.allDay).count, 4)
