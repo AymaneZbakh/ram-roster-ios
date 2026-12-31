@@ -74,7 +74,14 @@ class AppCase: XCTestCase {
             XCTAssertLessThan(app.buttons["Get my roster"].frame.maxY, keys.frame.minY - 40, "The keyboard hides the button")
         }
         secret.tap()
-        secret.typeText(password + "\n")
+        secret.typeText(password)
+        // A slow test Mac can lose letters. The box shows a dot for each one that arrived.
+        for _ in 0..<3 where (secret.value as? String ?? "").count != password.count {
+            sleep(2)
+            secret.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
+            secret.typeText(password)
+        }
+        secret.typeText("\n")
     }
 
     func allow(_ button: String, line: UInt = #line) {
@@ -310,7 +317,12 @@ final class UsingTheAppTests: AppCase {
         tab("Calendar")
         for _ in 0..<3 where !app.switches["Add to iPhone Calendar"].firstMatch.isHittable { app.swipeUp() }
         flip("Add to iPhone Calendar")
-        if phone.buttons["Allow Full Access"].waitForExistence(timeout: 10) { phone.buttons["Allow Full Access"].tap() }
+        // Apple's calendar service can take more than a minute to wake up on a test Mac, and iOS asks only then.
+        let allow = phone.buttons["Allow Full Access"], added = app.switches["Add to iPhone Calendar"].firstMatch
+        for _ in 0..<150 where !allow.exists && added.value as? String != "1" { sleep(1) }
+        if allow.exists { allow.tap() }
+        for _ in 0..<60 where added.value as? String != "1" { sleep(1) }
+        XCTAssertEqual(added.value as? String, "1", "The switch did not turn on")
         sleep(3)
         picture("24 added to the iPhone calendar")
         let calendar = XCUIApplication(bundleIdentifier: "com.apple.mobilecal")
@@ -529,9 +541,12 @@ final class PadTests: AppCase {
     private func touch(_ words: String) {
         let line = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, list = app.scrollViews.firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 10), words)
-        for _ in 0..<8 where line.frame.minY < 110 || line.frame.maxY > app.frame.maxY - 110 {
-            if line.frame.midY > app.frame.midY { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+        // The window, not the app: after a turn the app still gives its old size.
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<8 where line.frame.minY < 110 || line.frame.maxY > screen.maxY - 110 {
+            if line.frame.midY > screen.midY { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
         }
+        XCTAssertLessThan(line.frame.maxY, screen.maxY - 60, "“\(words)” is not on the screen")
         line.tap()
     }
 
@@ -543,6 +558,9 @@ final class PadTests: AppCase {
         start(madeUpDay)
         for (n, turn) in [UIDeviceOrientation.portrait, .landscapeRight, .portrait, .landscapeLeft].enumerated() {
             XCUIDevice.shared.orientation = turn
+            let window = app.windows.firstMatch
+            for _ in 0..<20 where (window.frame.height > window.frame.width) != turn.isPortrait { sleep(1) }
+            XCTAssertEqual(window.frame.height > window.frame.width, turn.isPortrait, "The app did not turn")
             sleep(2)
             for (line, step) in [("CMN → BRU", "AT 832 to BRU"), ("CMN → LIS", "AT 982 to LIS"), ("CMN → CDG", "AT 760 to CDG")] {
                 touch(line)

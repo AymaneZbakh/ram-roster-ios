@@ -44,7 +44,7 @@ struct CalendarPage: View {
                             .confirmationDialog("Remove the Roster calendar?", isPresented: $asksToRemove, titleVisibility: .visible) {
                                 Button("Remove it", role: .destructive) {
                                     appleCalendar = false
-                                    AppleCalendar.shared.remove()
+                                    Task { await AppleCalendar.shared.remove() }
                                 }
                                 Button("Keep it, stop updating") { appleCalendar = false }
                             } message: { Text("It also disappears from your other devices, and from your family's phones if you share it.") }

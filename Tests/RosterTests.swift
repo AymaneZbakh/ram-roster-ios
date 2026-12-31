@@ -332,6 +332,8 @@ final class IdeasTests: XCTestCase {
 
     /// Writes into the simulated iPhone's own calendar and reads it back.
     @MainActor func testTheIPhoneCalendarKeepsEverything() async throws {
+        UserDefaults.standard.set(true, forKey: "appleCalendar")
+        defer { UserDefaults.standard.removeObject(forKey: "appleCalendar") }
         let allowed = await AppleCalendar.shared.ask()
         XCTAssertTrue(allowed, "Calendar access is not granted on this simulated iPhone")
         let store = EKEventStore()
@@ -368,7 +370,11 @@ final class IdeasTests: XCTestCase {
         let left = try XCTUnwrap(store.calendar(withIdentifier: other.calendarIdentifier))
         XCTAssertEqual(store.events(matching: store.predicateForEvents(withStart: date("2026-12-01T00:00"), end: date("2026-12-31T00:00"), calendars: [left])).map(\.title), ["Dentist"])
         try store.removeCalendar(left, commit: true)
-        AppleCalendar.shared.remove()
+        await AppleCalendar.shared.remove()
+        // Turned off: nothing is written any more, and no calendar is made.
+        UserDefaults.standard.set(false, forKey: "appleCalendar")
+        await AppleCalendar.shared.sync(try roster())
+        XCTAssertNil(UserDefaults.standard.string(forKey: "calendarID"))
     }
 
     func testSharedFolderNameFromTheSignature() {

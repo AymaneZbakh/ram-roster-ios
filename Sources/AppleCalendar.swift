@@ -2,9 +2,11 @@ import EventKit
 import UIKit
 
 /// Copies the roster into one calendar of the iPhone, named "Roster". The app never touches another calendar.
-@MainActor final class AppleCalendar {
+/// An actor, so none of it runs where the screen is drawn: iOS can take many seconds to answer, and the app would stand still.
+actor AppleCalendar {
     static let shared = AppleCalendar()
-    private let store = EKEventStore()
+    /// Made at its first use, and so in the background too.
+    private lazy var store = EKEventStore()
     /// The last copy made. A refresh every minute that brings nothing new must not go through the calendar each time.
     private var done: (events: Set<Event>, at: Date)?
 
@@ -88,10 +90,11 @@ import UIKit
         ["CDB", "OPL", "FO", "EF", "CC"].flatMap { position in crew.filter { $0.position == position } }.map { "\($0.position): \($0.name.uppercased()) (\($0.id))" }
     }
 
-    func sync(_ roster: Roster) async {
+    func sync(_ roster: Roster) {
         let wanted = Set(Self.events(roster))
         if let done, done.events == wanted, done.at > Date.now.addingTimeInterval(-900) { return }
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let calendar = own() else { return }
+        // Looked at here as well: the switch may have been turned off while this was waiting.
+        guard Prefs.appleCalendar, EKEventStore.authorizationStatus(for: .event) == .fullAccess, let calendar = own() else { return }
         guard let from = wanted.map(\.start).min(), let to = wanted.map(\.end).max() else { return }
         // A day more on each side. Older events stay as a record.
         let there = store.events(matching: store.predicateForEvents(withStart: from.addingTimeInterval(-86400), end: to.addingTimeInterval(86400), calendars: [calendar]))
@@ -131,7 +134,7 @@ import UIKit
     private func own(create: Bool = true) -> EKCalendar? {
         if let id = UserDefaults.standard.string(forKey: "calendarID"), let calendar = store.calendar(withIdentifier: id) { return calendar }
         guard create else { return nil }
-        if let made = store.calendars(for: .event).first(where: isOurs) {
+        if let made = store.calendars(for: .event).first(where: { isOurs($0) }) {
             UserDefaults.standard.set(made.calendarIdentifier, forKey: "calendarID")
             return made
         }

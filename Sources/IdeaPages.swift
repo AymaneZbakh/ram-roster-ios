@@ -197,6 +197,7 @@ struct LinkPage: View {
     @AppStorage("familyLink") private var link = ""
     @AppStorage("appleCalendar") private var appleCalendar = false
     @State private var sends = 0
+    @State private var notInCloud = false
 
     private var url: URL? {
         let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,7 +219,7 @@ struct LinkPage: View {
                 Line()
                 step(4, "Paste it here")
             }
-            if appleCalendar, !AppleCalendar.shared.isInCloud {
+            if appleCalendar, notInCloud {
                 Text(here("Your Roster calendar is not in iCloud, so Apple's app cannot make a link for it. Turn on Calendars for iCloud in the iPhone's Settings, then turn Add to iPhone Calendar off and on."))
                     .font(.footnote).foregroundStyle(Color.amberText).padding(.horizontal, 4).padding(.top, 10)
             }
@@ -234,6 +235,10 @@ struct LinkPage: View {
             Text("Anyone with the link can see your duties and hotels, and the names and crew numbers of the pilots and the purser. Send it only to people you trust.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: sends)
+        .task(id: appleCalendar) {
+            guard appleCalendar else { return }
+            notInCloud = await !AppleCalendar.shared.isInCloud
+        }
     }
 
     private func step(_ n: Int, _ text: String, done: Bool = false) -> some View {
