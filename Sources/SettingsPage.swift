@@ -26,9 +26,10 @@ struct SettingsPage: View {
                             // On the button, not on the page: an iPad opens the question next to what it belongs to.
                             .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
                                 Button("Sign out", role: .destructive) { store.signOut() }
-                            } message: { Text(here("The saved roster, the changes and the past flights are removed from this iPhone.")) }
+                            } message: { Text(here("The saved roster, the changes, the past flights and the numbers of your crew are removed from this iPhone.") + (store.crew.mine?.shares == true ? " Your crew no longer sees your number." : "")) }
                     }
                 }
+                if CrewService.current != nil { contactCard }
                 Heading(title: "Roster changes")
                 Card {
                     toggle("Tell me when a duty changes", "Added, moved or cancelled", $alerts)
@@ -98,6 +99,22 @@ struct SettingsPage: View {
             }
         }
         .sensoryFeedback(trigger: store.watch.running) { _, on in on ? .start : .stop }
+    }
+
+    @ViewBuilder private var contactCard: some View {
+        Heading(title: "Crew")
+        Card {
+            Button { open(.card) } label: {
+                Setting(title: "Your contact card", note: cardState) { Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true) }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var cardState: String {
+        if store.crew.waits { return "Your last change is sent when you are online" }
+        guard let mine = store.crew.mine else { return "Add your phone number, so your crew can reach you" }
+        return mine.card.phone.shown + (mine.shares ? ", shared with your crew" : ", not shared")
     }
 
     private var watchState: String {

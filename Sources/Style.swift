@@ -198,7 +198,7 @@ struct SheetPage<Content: View>: View {
         .background(Color.base)
         .pinnedBar {
             HStack {
-                Text(title).font(.title.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                Text(title).font(.title.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).accessibilityHidden(title.isEmpty)
                 Spacer()
                 RoundButton(icon: "xmark", label: "Close") { dismiss() }
             }

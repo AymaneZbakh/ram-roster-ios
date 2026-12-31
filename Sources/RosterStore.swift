@@ -49,6 +49,8 @@ enum Disk {
         try? data.write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    static func remove(_ name: String) { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
+
     static func clear() {
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: file) }
     }
@@ -73,6 +75,7 @@ enum Disk {
     private(set) var outcome = Outcome()
     private(set) var readUpTo: Date
     let watch = LiveWatch()
+    let crew: CrewBook
     @ObservationIgnored private var portal = Portal()
 
     init() {
@@ -84,6 +87,7 @@ enum Disk {
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
         }
         #endif
+        crew = CrewBook()
         roster = Disk.read("roster.json")
         changes = Disk.read("changes.json") ?? []
         flown = Disk.read("flown.json") ?? [:]
@@ -112,9 +116,10 @@ enum Disk {
     func signOut() {
         Vault.clear()
         Disk.clear()
+        crew.clear()
         WidgetRoster.clear()
         watch.stop()
-        for choice in ["liveWatch", "watchOffered"] { UserDefaults.standard.set(false, forKey: choice) }
+        for choice in ["liveWatch", "watchOffered", "cardOffered"] { UserDefaults.standard.set(false, forKey: choice) }
         (login, waiting, roster, checked, problem, changes, flown) = (nil, nil, nil, nil, nil, [], [:])
         portal = Portal()
         Task { await spread() }
@@ -153,6 +158,7 @@ enum Disk {
             let found = take(new)
             problem = nil
             if byHand || !found.isEmpty { end(found.isEmpty ? .same : .changed) }
+            if byHand { Task { await crew.sync(new, byHand: true) } }
             if !found.isEmpty, Prefs.alerts { Alerts.send(found, Prefs.times) }
             await spread()
         } catch {
@@ -186,6 +192,7 @@ enum Disk {
         let found = old.map { new.changes(since: $0, now: now) } ?? []
         // Another pilot's login: nothing of the first one stays.
         let stays = samePilot || roster == nil
+        if !stays { crew.clear() }
         let history = Array((found + (stays ? changes : [])).prefix(200))
         var past = stays ? flown : [:]
         for flight in (old?.flights ?? []) + new.flights where flight.end < now {
@@ -212,6 +219,8 @@ enum Disk {
         }
         await Countdown.update(coming, on: Prefs.countdown, times: Prefs.times)
         await Alerts.plan(Prefs.remind ? WakePlan.reminders(coming.map(\.duty), ready: Prefs.ready, travel: Prefs.travel, now: now) : [])
+        // On its own: a slow answer of the service must not hold up the next look.
+        Task { await crew.sync(roster) }
         if Prefs.appleCalendar, let roster { await AppleCalendar.shared.sync(roster) }
     }
 

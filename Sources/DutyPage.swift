@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything about one duty: the route, then the timeline, the weather and the crew.
 struct DutyPage: View {
     enum Extra: Identifiable, Hashable {
-        case wake, family, colleague(String)
+        case wake, family, colleague(Mate)
         var id: Self { self }
     }
 
@@ -39,7 +39,7 @@ struct DutyPage: View {
             switch extra {
             case .wake: WakePage(duty: duty)
             case .family: FamilyPage(duty: duty)
-            case .colleague(let name): ColleaguesPage(times: times, search: name)
+            case .colleague(let mate): ColleaguePage(mate: mate, times: times)
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: extra) { _, new in new != nil }
@@ -194,9 +194,12 @@ struct DutyPage: View {
             Card {
                 ForEach(crew.mates) { mate in
                     let isMe = mate.id == store.roster?.crewId
-                    Button { extra = .colleague(mate.name) } label: { MateView(mate: mate, isMe: isMe) }.buttonStyle(.plain).disabled(isMe)
+                    Button { extra = .colleague(mate) } label: { MateView(mate: mate, isMe: isMe, hasNumber: !isMe && store.crew.hasNumber(mate)) }.buttonStyle(.plain).disabled(isMe)
                     if mate.id != crew.mates.last?.id { Line() }
                 }
+            }
+            if crew.mates.contains(where: { $0.id != store.roster?.crewId && store.crew.hasNumber($0) }) {
+                Text("A red phone means you can reach this person.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 10)
             }
         }
     }
@@ -335,11 +338,13 @@ struct WeatherLine: View {
 struct MateView: View {
     let mate: Mate
     var isMe = false
+    var hasNumber = false
 
     var body: some View {
         HStack(spacing: 12) {
             Text(isMe ? "You" : mate.name).fontWeight(mate.isPilot || mate.position == "EF" ? .semibold : .regular).lineLimit(2)
             Spacer(minLength: 8)
+            if hasNumber { Image(systemName: "phone.fill").font(.subheadline).foregroundStyle(Color.brandText).accessibilityLabel("Has a number") }
             Text(mate.role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).opacity(isMe ? 0 : 1).accessibilityHidden(true)
         }

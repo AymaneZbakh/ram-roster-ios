@@ -34,6 +34,10 @@ targets:
         NSLocationWhenInUseUsageDescription: Live watch needs this to stay awake and look for roster changes. Your position is never read, saved or sent.
         NSCalendarsFullAccessUsageDescription: Used to keep one calendar, named Roster, up to date. Your other calendars are not read or changed.
         NSFaceIDUsageDescription: Keeps your roster private.
+        NSContactsUsageDescription: Used only when you add a colleague to your contacts, and to see whether the number is already there.
+        # The address of service/worker.js and of the page to get the app. Empty: numbers are only added by hand.
+        CrewServiceAddress: ""
+        InvitationAddress: ""
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

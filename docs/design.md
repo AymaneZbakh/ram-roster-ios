@@ -46,7 +46,7 @@ Live watch keeps the app awake with iOS's location mode, the only general one iO
 Three tabs with Ma Paie's top bar (logo, month, refresh).
 
 - **Roster:** boarding pass, a card when something changed, the month day by day (past days folded), the month's totals, then "Hours and limits" and "Flying with".
-- **Duty:** red route header, wake-up and family buttons, timeline, weather now, crew. Tapping a colleague opens "Flying with".
+- **Duty:** red route header, wake-up and family buttons, timeline, weather now, crew. Tapping a colleague opens the ways to reach that person (see crew-contacts.md).
 - **Calendar:** month grid, the day's duties, "Share with family", "Add to iPhone Calendar".
 - **Settings:** RAM account, times, alerts and Live watch, countdown, Face ID, appearance.
 

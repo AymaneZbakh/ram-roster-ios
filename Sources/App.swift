@@ -38,7 +38,7 @@ enum Appearance: String, CaseIterable {
 
 /// The pages that open over the others.
 enum Sheet: Identifiable, Hashable {
-    case duty(String), changes, hours, colleagues, link, ram, login, watch
+    case duty(String), changes, hours, colleagues, link, ram, login, watch, card
     var id: Self { self }
 }
 
@@ -59,6 +59,7 @@ struct RootView: View {
     @AppStorage("liveMinutes") private var liveMinutes = 5
     @AppStorage("faceID") private var faceID = false
     @AppStorage("watchOffered") private var offered = false
+    @AppStorage("cardOffered") private var cardOffered = false
 
     var body: some View {
         Group {
@@ -85,6 +86,8 @@ struct RootView: View {
                 return
             }
             watch()
+            // Also when signed out: a card may still have to be taken back.
+            Task { await store.crew.sync(store.roster) }
             // The app is open: look every minute.
             while !Task.isCancelled {
                 await store.lookIfOld(seconds: 55)
@@ -98,6 +101,11 @@ struct RootView: View {
             repeat { try? await Task.sleep(for: .seconds(1)) } while sheet != nil && !Task.isCancelled
             if !Task.isCancelled { sheet = .watch }
         }
+        .task(id: canOfferCard) {
+            guard canOfferCard else { return }
+            repeat { try? await Task.sleep(for: .seconds(1)) } while sheet != nil && !Task.isCancelled
+            if !Task.isCancelled { sheet = .card }
+        }
         .onChange(of: utc) { Task { await store.spread() } }
         .onOpenURL { _ in
             page = .roster
@@ -108,6 +116,9 @@ struct RootView: View {
     private func watch() {
         if liveWatch, store.login != nil { store.watch.start(every: liveMinutes) } else if store.watch.running || store.watch.denied { store.watch.stop() }
     }
+
+    /// Your contact card is offered once, after the live watch, and only if there is a service to share it.
+    private var canOfferCard: Bool { store.login != nil && store.roster != nil && offered && !cardOffered && CrewService.current != nil }
 
     /// On an iPad with room for it: the chosen duty, or else the next one.
     private var side: Side? {
@@ -146,6 +157,7 @@ struct RootView: View {
                 case .ram: RamPage()
                 case .login: SignInPage()
                 case .watch: WatchPage()
+                case .card: ContactCardPage()
                 }
             }
             // An open sheet ignores a change back to nil, so Automatic asks for the phone's own setting by name.

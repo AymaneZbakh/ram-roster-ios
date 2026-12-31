@@ -97,7 +97,7 @@ jobs:
           codesign -d --entitlements - Payload/RAMRoster.app/PlugIns/RosterWidget.appex | grep group.com.zbakh.ramroster
           # The door used by the tests must not exist in the real app.
           strings Payload/RAMRoster.app/RAMRoster > words.txt
-          if grep -E "rosterURL|loginURL|localhost" words.txt; then echo "test door left open"; exit 1; fi
+          if grep -E "rosterURL|loginURL|localhost|pretendCrew|pretendCards" words.txt; then echo "test door left open"; exit 1; fi
           grep "crewaccess.ram.jepphost.com" words.txt
           zip -qry Roster.ipa Payload
           lipo -info Payload/RAMRoster.app/RAMRoster

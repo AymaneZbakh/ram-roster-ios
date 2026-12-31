@@ -320,6 +320,7 @@ struct ColleaguesPage: View {
     @Environment(RosterStore.self) private var store
     let times: Times
     @State var search = ""
+    @State private var chosen: Mate?
 
     var body: some View {
         let all = Colleague.all(store.allFlights, me: store.roster?.crewId ?? "", now: Now.date)
@@ -339,14 +340,15 @@ struct ColleaguesPage: View {
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(found) { one in
-                        line(one)
+                        Button { chosen = one.mate } label: { line(one) }.buttonStyle(.plain)
                         if one.id != found.last?.id { Line() }
                     }
                 }
                 .background(Color.card).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(.top, 12)
             }
-            Text(here("Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text(here("Tap a name to call or write. Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
+        .sheet(item: $chosen) { ColleaguePage(mate: $0, times: times) }
     }
 
     private func line(_ one: Colleague) -> some View {
@@ -362,6 +364,7 @@ struct ColleaguesPage: View {
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

@@ -63,10 +63,10 @@ class AppCase: XCTestCase {
         return line.filter { $0.allSatisfy { $0 < 90 } }.count > line.count / 2
     }
 
-    func signIn(_ password: String) {
+    func signIn(_ password: String, as name: String = "sami") {
         let user = app.textFields["Username"], secret = app.secureTextFields["Password"]
         XCTAssertTrue(user.waitForExistence(timeout: 30))
-        if user.value as? String != "sami" { user.tap(); user.typeText("sami") }
+        if user.value as? String != name { user.tap(); user.typeText(name) }
         // Both boxes and the button must stay clear of the keyboard.
         let keys = app.keyboards.firstMatch
         if keys.waitForExistence(timeout: 5) {
@@ -274,6 +274,89 @@ final class UsingTheAppTests: AppCase {
         open("Simulator")
         for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "CDB"] { see(words) }
         picture("30 simulator")
+    }
+
+    /// Your own card after signing in, then the crew with and without a number. The colleagues and their numbers are made up.
+    func testTheNumbersOfTheCrew() {
+        portal("reset")
+        app.launchArguments = usual + madeUpDay + ["-pretendCrew", "YES", "-pretendCards", "7001=+212600000002,7004=+212600000004", "-fresh", "YES"]
+        app.launch()
+        signIn(Self.password, as: "sami@example.com")
+        answerTheOffer()
+
+        // Name and email come from RAM and cannot be typed in.
+        see("Your contact card", 30)
+        for words in ["Sami Testeur", "sami@example.com", "Only people on the same duty as you"] { see(words) }
+        XCTAssertEqual(app.textFields.matching(NSPredicate(format: "value CONTAINS 'Sami' OR value CONTAINS 'example.com'")).count, 0)
+        notNow()
+        let phone = app.textFields["Phone"]
+        phone.tap()
+        phone.typeText("06000")
+        press("Save my card")
+        see("This number is not complete")
+        phone.tap()
+        phone.typeText("00001")
+        app.swipeUp(velocity: .slow)
+        sleep(1)
+        picture("70 your card")
+        press("Save my card")
+
+        let pass = app.buttons["boarding pass"]
+        XCTAssertTrue(pass.waitForExistence(timeout: 20))
+        sleep(1)
+        pass.tap()
+        see("AT 760 to CDG")
+        app.swipeUp()
+        see("A red phone means you can reach this person")
+        picture("71 crew with numbers")
+        person("Youssef Alami")
+        for words in ["+212 6 00 00 00 02", "crew7001@example.com", "WhatsApp", "Tue 15, CDG", "4 flights"] { see(words) }
+        picture("72 colleague with a number")
+        close()
+
+        person("Karim Tazi")
+        see("No number yet")
+        see("Karim Tazi is not sharing a number in Roster")
+        picture("73 colleague without a number")
+        app.buttons["Add the number myself"].tap()
+        let typed = app.textFields["Phone number"]
+        XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        typed.typeText("0600000003")
+        press("Save the number")
+        see("+212 6 00 00 00 03")
+        see("Added by you")
+        picture("74 number added by hand")
+        close()
+        close()
+
+        app.tabBars.buttons["Settings"].tap()
+        see("+212 6 00 00 00 01, shared with your crew")
+        picture("75 settings with the card")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your contact card'")).firstMatch.tap()
+        press("Delete my card")
+        see("Your crew stops seeing your number")
+        sleep(1)
+        picture("76 delete the card")
+        app.buttons.matching(identifier: "Delete my card").allElementsBoundByIndex.last?.tap()
+        see("Add your phone number, so your crew can reach you")
+    }
+
+    private func person(_ name: String) {
+        let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        for _ in 0..<3 where !line.isHittable { app.swipeUp() }
+        line.tap()
+        sleep(1)
+    }
+
+    /// The number keyboard can lie over a button. Scrolling closes it, as a person would do.
+    private func press(_ name: String) {
+        let button = app.buttons[name].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "No button “\(name)”")
+        for _ in 0..<3 where !button.isHittable || app.keyboards.firstMatch.exists && button.frame.maxY > app.keyboards.firstMatch.frame.minY {
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+        }
+        button.tap()
     }
 
     /// The red of the top showed again in the middle of the screen when a duty had little to say.

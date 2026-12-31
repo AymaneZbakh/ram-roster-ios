@@ -1,0 +1,24 @@
+# Settings of the online service. Nothing is online until someone runs the steps in docs/crew-contacts.md.
+name = "roster-crew"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "roster-crew"
+database_id = "filled in when the database is made"
+
+[triggers]
+crons = ["17 * * * *"]
+
+# A whole crew can share the address of one hotel's Wi-Fi.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[observability]
+enabled = false
