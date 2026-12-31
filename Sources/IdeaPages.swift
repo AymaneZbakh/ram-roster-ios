@@ -17,7 +17,7 @@ struct ChangesPage: View {
             }
             list("Today", recent)
             list("Earlier", older)
-            Text("Times are \(times.isUTC ? "in UTC" : "in your phone's time").").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 18)
+            Text(here("Times are \(times.isUTC ? "in UTC" : "in your phone's time").")).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 18)
         }
         .onAppear {
             fresh = Set(store.news.map(\.id))
@@ -89,7 +89,7 @@ struct WakePage: View {
         let zulu = Times(utc: true), differs = zulu.time(plan.report) != phone.time(plan.report)
         SheetPage(title: "Wake-up planner") {
             // The rest of the app may be in UTC. An alarm set an hour wrong is the one mistake this page must not cause.
-            Label(phoneClock(at: plan.wake), systemImage: "clock").font(.subheadline.weight(.semibold))
+            Label(here(phoneClock(at: plan.wake)), systemImage: "clock").font(.subheadline.weight(.semibold))
                 .foregroundStyle(differs ? Color.amberText : .secondary)
                 .padding(.horizontal, 14).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
                 .background(differs ? Color.amberCard : .card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -116,7 +116,7 @@ struct WakePage: View {
                 }
             }
             .padding(.top, 12)
-            Text("If a refresh brings a new report time, the reminders move with it. They are notifications, silent when your phone is: keep your usual alarm.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text(here("If a refresh brings a new report time, the reminders move with it. They are notifications, silent when your phone is: keep your usual alarm.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
         .presentationDetents([.large])
         .onChange(of: [ready, travel, remind ? 1 : 0]) { Task { await store.spread() } }
@@ -210,7 +210,7 @@ struct LinkPage: View {
             Text("They subscribe once. Their phone then follows your roster by itself.").foregroundStyle(.secondary).padding(.horizontal, 4)
             Heading(title: "Make the link", note: "once")
             Card {
-                step(1, appleCalendar ? "Add to iPhone Calendar is on" : "Turn on Add to iPhone Calendar", done: appleCalendar)
+                step(1, here(appleCalendar ? "Add to iPhone Calendar is on" : "Turn on Add to iPhone Calendar"), done: appleCalendar)
                 Line()
                 step(2, "In Apple's Calendar app, tap Calendars, then the ⓘ next to Roster")
                 Line()
@@ -219,7 +219,7 @@ struct LinkPage: View {
                 step(4, "Paste it here")
             }
             if appleCalendar, !AppleCalendar.shared.isInCloud {
-                Text("Your Roster calendar is not in iCloud, so Apple's app cannot make a link for it. Turn on Calendars for iCloud in the iPhone's Settings, then turn Add to iPhone Calendar off and on.")
+                Text(here("Your Roster calendar is not in iCloud, so Apple's app cannot make a link for it. Turn on Calendars for iCloud in the iPhone's Settings, then turn Add to iPhone Calendar off and on."))
                     .font(.footnote).foregroundStyle(Color.amberText).padding(.horizontal, 4).padding(.top, 10)
             }
             TextField("Paste the link", text: $link)
@@ -340,7 +340,7 @@ struct ColleaguesPage: View {
                 }
                 .background(Color.card).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(.top, 12)
             }
-            Text("Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text(here("Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
     }
 

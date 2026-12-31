@@ -2,6 +2,16 @@ import SwiftUI
 
 @MainActor let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
+/// The app's words say "iPhone" and "phone". On an iPad they say "iPad".
+@MainActor func here(_ words: String) -> String { isPad ? words.replacing("iPhone", with: "iPad").replacing("phone", with: "iPad") : words }
+
+extension View {
+    /// iPadOS 26 draws its close and resize buttons over the corner of a window. A bar at the top moves aside for them.
+    @ViewBuilder func besideWindowButtons() -> some View {
+        if #available(iOS 26.0, *), isPad { containerCornerOffset(.leading, sizeToFit: true) } else { self }
+    }
+}
+
 /// What the right side of an iPad shows. There is none on an iPhone, or when the app shares the screen in a narrow window.
 struct Side: Equatable {
     var duty: String?

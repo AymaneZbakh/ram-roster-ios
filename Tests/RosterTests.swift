@@ -124,6 +124,47 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(roster.entries(on: dec(11), paris).map(\.entry.title), ["CMN → CDG"])
     }
 
+    /// The app counts days with plain numbers. Apple's Calendar must agree on each of them, everywhere, also where the clocks change.
+    func testDaysAgreeWithApplesCalendar() {
+        for name in ["UTC", "Africa/Casablanca", "Europe/Paris", "America/New_York", "Asia/Kolkata", "Pacific/Auckland"] {
+            let zone = TimeZone(identifier: name)!, calendar = Calendar.gregorian(zone)
+            for n in 0..<6000 {
+                // A little more than every 17 hours, for almost twelve years.
+                let moment = Date(timeIntervalSince1970: 1_600_000_000.5 + Double(n) * 61_387)
+                let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: moment), day = Day(moment, zone)
+                guard day == Day(year: parts.year!, month: parts.month!, day: parts.day!), day.weekday == (parts.weekday! + 5) % 7, Day(day.noon, .gmt) == day else { return XCTFail("\(moment) in \(name) is not \(day)") }
+            }
+        }
+        XCTAssertEqual(Day(Date(timeIntervalSince1970: -1), .gmt), Day(year: 1969, month: 12, day: 31))
+        XCTAssertEqual(Day(year: 2028, month: 2, day: 28).next, Day(year: 2028, month: 2, day: 29))
+        XCTAssertEqual(Day(year: 2100, month: 2, day: 28).next, Day(year: 2100, month: 3, day: 1))
+        XCTAssertEqual(dec(14).days(to: Day(year: 2027, month: 1, day: 2)), 19)
+        XCTAssertEqual(december.days.count, 31)
+    }
+
+    /// What both main pages work out for a month, with three months of flights. On an iPad this happens at every touch of a duty.
+    func testAMonthIsWorkedOutQuickly() throws {
+        let trips = (0..<90).map { n -> String in
+            let day = Day(year: 2026, month: 11, day: 1).adding(n).name
+            return flight("\(day)T08:00", "\(day)T11:05").replacingOccurrences(of: "760", with: "\(100 + n)")
+        }
+        let roster = try made(trips.joined(separator: ","))
+        XCTAssertEqual(roster.duties.count, 90)
+        func time(_ work: () -> Void) -> Double {
+            let clock = ContinuousClock(), taken = clock.measure { for _ in 0..<10 { work() } }
+            return Double(taken.components.attoseconds) / 1e16 + Double(taken.components.seconds) * 100
+        }
+        let now = time {
+            _ = roster.rows(december, utc, today: dec(14))
+            _ = roster.totals(december, utc)
+            for day in december.days { _ = roster.band(on: day, utc) }
+        }
+        // The same number of days, asked from Apple's Calendar as before.
+        let before = time { for n in 0..<(31 * 90 * 4) { _ = Calendar.gregorian(.gmt).dateComponents([.year, .month, .day], from: evening + Double(n)) } }
+        print("Test Case 'a month': \(String(format: "%.1f", now)) ms, the days alone took \(String(format: "%.1f", before)) ms before, passed")
+        XCTAssertLessThan(now, 60)
+    }
+
     func testTotalsAndTimeZones() throws {
         let roster = try roster()
         XCTAssertEqual(roster.totals(december, utc), Totals(block: 2446, flights: 14, free: 15))
@@ -303,12 +344,30 @@ final class IdeasTests: XCTestCase {
         let first = try saved(), wanted = AppleCalendar.events(try roster())
         XCTAssertEqual(first.count, wanted.count)
         for event in wanted { XCTAssertTrue(first.contains { event.matches($0) }, event.title) }
-        // Nothing new: nothing is written again. Two flights moved: only those two change.
+        // Nothing new: nothing is written again. Two flights moved: only those two change. Asking first makes it look for real.
+        _ = await AppleCalendar.shared.ask()
         await AppleCalendar.shared.sync(try roster())
         let ids = Set(first.compactMap(\.eventIdentifier))
         XCTAssertEqual(Set(try saved().compactMap(\.eventIdentifier)), ids)
         await AppleCalendar.shared.sync(try roster("changed"))
         XCTAssertEqual(Set(try saved().compactMap(\.eventIdentifier)).intersection(ids).count, ids.count - 2)
+        // On a second device iCloud has already brought the calendar: it is used, not made again. One that only has the same name is left alone.
+        let made = UserDefaults.standard.string(forKey: "calendarID")
+        let other = EKCalendar(for: .event, eventStore: store)
+        (other.title, other.source) = ("Roster", try XCTUnwrap(store.calendar(withIdentifier: XCTUnwrap(made))).source)
+        try store.saveCalendar(other, commit: true)
+        let own = EKEvent(eventStore: store)
+        (own.title, own.startDate, own.endDate, own.calendar) = ("Dentist", date("2026-12-15T09:00"), date("2026-12-15T10:00"), other)
+        try store.save(own, span: .thisEvent, commit: true)
+        UserDefaults.standard.removeObject(forKey: "calendarID")
+        _ = await AppleCalendar.shared.ask()
+        await AppleCalendar.shared.sync(try roster("changed"))
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "calendarID"), made)
+        store.reset()
+        XCTAssertEqual(store.calendars(for: .event).filter { $0.title == "Roster" }.count, 2)
+        let left = try XCTUnwrap(store.calendar(withIdentifier: other.calendarIdentifier))
+        XCTAssertEqual(store.events(matching: store.predicateForEvents(withStart: date("2026-12-01T00:00"), end: date("2026-12-31T00:00"), calendars: [left])).map(\.title), ["Dentist"])
+        try store.removeCalendar(left, commit: true)
         AppleCalendar.shared.remove()
     }
 

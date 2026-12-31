@@ -36,7 +36,7 @@ struct SignInPage: View {
                     .padding(.horizontal, 4).padding(.top, 14)
                     .accessibilityElement(children: .combine)
                 }
-                Text("The same login as the crew portal. It stays locked on this iPhone and is sent only to Royal Air Maroc.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 18)
+                Text(here("The same login as the crew portal. It stays locked on this iPhone and is sent only to Royal Air Maroc.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 18)
                 Button(action: go) {
                     ZStack {
                         RedLabel(text: store.checking ? "" : "Get my roster")

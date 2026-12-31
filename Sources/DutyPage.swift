@@ -9,6 +9,7 @@ struct DutyPage: View {
 
     @Environment(RosterStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     let id: String
     let times: Times
     /// On the right of an iPad there is nothing to close, and the red card on the left already draws the route.
@@ -42,7 +43,15 @@ struct DutyPage: View {
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: extra) { _, new in new != nil }
-        .task(id: airports(duty)) { weather = await Weather.latest(airports(duty).compactMap(Airports.icao)) }
+        .task(id: phase == .active ? airports(duty) : []) {
+            // On the right of an iPad a duty stays open for hours, so the weather is asked for again.
+            while phase == .active, !Task.isCancelled {
+                let latest = await Weather.latest(airports(duty).compactMap(Airports.icao))
+                // It comes a moment after the page. The crew under it slides down instead of jumping.
+                if !Task.isCancelled, latest != weather { withAnimation(.easeOut(duration: 0.3)) { weather = latest } }
+                try? await Task.sleep(for: .seconds(610))
+            }
+        }
     }
 
     private func sheet(_ duty: Duty) -> some View {
@@ -144,7 +153,7 @@ struct DutyPage: View {
     @ViewBuilder private func details(_ duty: Duty) -> some View {
         HStack(spacing: 10) {
             if duty.mustReport, duty.report > Now.date {
-                action("Wake up, phone's time", Times(utc: false).time(WakePlan(report: duty.report, ready: ready, travel: travel).wake), "alarm") { extra = .wake }
+                action(here("Wake up, phone's time"), Times(utc: false).time(WakePlan(report: duty.report, ready: ready, travel: travel).wake), "alarm") { extra = .wake }
             }
             action("Family", "Send times", "bubble.left") { extra = .family }
         }
@@ -160,7 +169,8 @@ struct DutyPage: View {
                 .padding(18)
             }
         }
-        let places = airports(duty).filter { weather[Airports.icao($0) ?? ""] != nil }
+        let codes = airports(duty), weather = self.weather.isEmpty ? Weather.kept(codes.compactMap(Airports.icao)) : self.weather
+        let places = codes.filter { weather[Airports.icao($0) ?? ""] != nil }
         if !places.isEmpty {
             Heading(title: "Weather now")
             Card {
@@ -283,7 +293,7 @@ struct StepView: View {
         switch step.kind {
         case .report:
             let phone = Times(utc: false).time(step.start)
-            if phone != times.time(step.start) { notes.append("\(phone) on your phone") }
+            if phone != times.time(step.start) { notes.append(here("\(phone) on your phone")) }
         case .flight:
             notes.append(["Lands \(times.time(step.end))", step.aircraft, step.tail].filter { !$0.isEmpty }.joined(separator: ", "))
             if step.passenger { notes.append("As a passenger") }

@@ -9,20 +9,42 @@ struct Day: Hashable, Comparable, Codable {
     init(year: Int, month: Int, day: Int) { (self.year, self.month, self.day) = (year, month, day) }
 
     init(_ date: Date, _ zone: TimeZone) {
-        let parts = Calendar.gregorian(zone).dateComponents([.year, .month, .day], from: date)
-        self.init(year: parts.year!, month: parts.month!, day: parts.day!)
+        self.init(number: Int(((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: date))) / 86400).rounded(.down)))
+    }
+
+    /// Days are counted with plain numbers. A month on the screen asks for thousands of them, and Apple's Calendar is slow at that.
+    private init(number: Int) {
+        // From 1 March of the year 0, in spans of 400 years. The leap day then comes last in its year.
+        let shifted: Int = number + 719_468, floor: Int = shifted >= 0 ? shifted : shifted - 146_096
+        let era: Int = floor / 146_097, left: Int = shifted - era * 146_097
+        let leaps: Int = left / 1460 - left / 36_524 + left / 146_096
+        let years: Int = (left - leaps) / 365
+        let rest: Int = left - 365 * years - years / 4 + years / 100
+        let fromMarch: Int = (5 * rest + 2) / 153, month: Int = fromMarch < 10 ? fromMarch + 3 : fromMarch - 9
+        let day: Int = rest - (153 * fromMarch + 2) / 5 + 1
+        self.init(year: era * 400 + years + (month <= 2 ? 1 : 0), month: month, day: day)
+    }
+
+    /// Days since 1 January 1970.
+    private var number: Int {
+        let from: Int = month <= 2 ? year - 1 : year, floor: Int = from >= 0 ? from : from - 399
+        let era: Int = floor / 400, years: Int = from - era * 400
+        let fromMarch: Int = month > 2 ? month - 3 : month + 9
+        let rest: Int = (153 * fromMarch + 2) / 5 + day - 1
+        let inEra: Int = years * 365 + years / 4 - years / 100 + rest
+        return era * 146_097 + inEra - 719_468
     }
 
     static func < (a: Day, b: Day) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
 
     /// Noon UTC, only to count and name days.
-    var noon: Date { Calendar.gregorian(.gmt).date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+    var noon: Date { Date(timeIntervalSince1970: Double(number) * 86400 + 43200) }
     var name: String { String(format: "%04d-%02d-%02d", year, month, day) }
     var next: Day { adding(1) }
-    func adding(_ days: Int) -> Day { Day(noon.addingTimeInterval(Double(days) * 86400), .gmt) }
-    func days(to other: Day) -> Int { Int((other.noon.timeIntervalSince(noon) / 86400).rounded()) }
+    func adding(_ days: Int) -> Day { Day(number: number + days) }
+    func days(to other: Day) -> Int { other.number - number }
     /// 0 for Monday to 6 for Sunday.
-    var weekday: Int { (Calendar.gregorian(.gmt).component(.weekday, from: noon) + 5) % 7 }
+    var weekday: Int { ((number + 3) % 7 + 7) % 7 }
     /// The moment this day starts in a place.
     func start(_ zone: TimeZone) -> Date { Calendar.gregorian(zone).date(from: DateComponents(year: year, month: month, day: day))! }
 }

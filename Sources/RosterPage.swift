@@ -261,6 +261,13 @@ struct RowView: View {
     let open: (String) -> Void
     @ScaledMetric(relativeTo: .subheadline) private var side = 60
 
+    /// The lines of one duty together. An iPad marks them as one: a mark for each line would lie over the next one.
+    private var groups: [[Entry]] {
+        row.entries.reduce(into: []) { groups, entry in
+            if let duty = entry.duty, groups.last?.last?.duty == duty { groups[groups.count - 1].append(entry) } else { groups.append([entry]) }
+        }
+    }
+
     private var label: String {
         if isToday { return "Today" }
         guard let first = row.days.first, let last = row.days.last, first != last else { return Times.short(row.days[0]) }
@@ -271,14 +278,18 @@ struct RowView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label).font(.subheadline.weight(isToday ? .semibold : .regular)).foregroundStyle(isToday ? Color.brandText : .secondary).lineLimit(1).minimumScaleFactor(0.8).frame(width: side, alignment: .leading)
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(row.entries, id: \.self) { entry in
-                    if let duty = entry.duty {
-                        Button { open(duty) } label: { EntryView(entry: entry, mark: marks[entry.key]) }.buttonStyle(.plain)
-                            .background { if duty == chosen { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.brand.opacity(0.1)).padding(.horizontal, -8).padding(.vertical, -6) } }
-                            .accessibilityAddTraits(duty == chosen ? .isSelected : [])
-                    } else {
-                        EntryView(entry: entry)
+                ForEach(groups, id: \.self) { lines in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(lines, id: \.self) { entry in
+                            if let duty = entry.duty {
+                                Button { open(duty) } label: { EntryView(entry: entry, mark: marks[entry.key]) }.buttonStyle(.plain)
+                                    .accessibilityAddTraits(duty == chosen ? .isSelected : [])
+                            } else {
+                                EntryView(entry: entry)
+                            }
+                        }
                     }
+                    .background { if let duty = lines[0].duty, duty == chosen { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.brand.opacity(0.1)).padding(.horizontal, -8).padding(.vertical, -6) } }
                 }
             }
         }

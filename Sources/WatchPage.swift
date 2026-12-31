@@ -25,7 +25,7 @@ struct WatchPage: View {
                     Line()
                     point("bolt", "What it costs", "More battery. iOS also shows its location sign while it runs.")
                     Line()
-                    point("arrow.clockwise", "When it stops", "If you swipe the app away or restart the iPhone. A notification then asks you to open the app again.")
+                    point("arrow.clockwise", "When it stops", here("If you swipe the app away or restart the iPhone. A notification then asks you to open the app again."))
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 24)

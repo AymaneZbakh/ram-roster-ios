@@ -21,8 +21,12 @@ struct SettingsPage: View {
                 ProblemCard(times: Times(utc: utc), open: open).padding(.top, 12)
                 Heading(title: "Royal Air Maroc account")
                 Card {
-                    Setting(title: "Signed in", note: "Your login stays on this iPhone") {
+                    Setting(title: "Signed in", note: here("Your login stays on this iPhone")) {
                         Button("Sign out") { asksToSignOut = true }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandText).padding(.horizontal, 16).frame(minHeight: 44).background(Color.tile, in: Capsule()).buttonStyle(.plain)
+                            // On the button, not on the page: an iPad opens the question next to what it belongs to.
+                            .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
+                                Button("Sign out", role: .destructive) { store.signOut() }
+                            } message: { Text(here("The saved roster, the changes and the past flights are removed from this iPhone.")) }
                     }
                 }
                 Heading(title: "Roster changes")
@@ -53,14 +57,14 @@ struct SettingsPage: View {
                     }
                     .buttonStyle(.plain)
                     if more {
-                        Text("What Live watch is for: Jeppesen does not tell apps when a roster changes, so the app has to check. With Live watch, a change reaches you within minutes. Without it, iOS decides when the app may check, and that can be hours later.\n\nIt uses more battery. iOS asks for location access, because that is how a closed app stays awake, but your position is never read, saved or sent.\n\nIf you swipe the app away or restart the iPhone, it stops until you open the app again. A notification tells you.")
+                        Text(here("What Live watch is for: Jeppesen does not tell apps when a roster changes, so the app has to check. With Live watch, a change reaches you within minutes. Without it, iOS decides when the app may check, and that can be hours later.\n\nIt uses more battery. iOS asks for location access, because that is how a closed app stays awake, but your position is never read, saved or sent.\n\nIf you swipe the app away or restart the iPhone, it stops until you open the app again. A notification tells you."))
                             .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).transition(.opacity)
                     }
                 }
                 .padding(.horizontal, 20)
                 .sensoryFeedback(.selection, trigger: more)
                 Heading(title: "Times")
-                GlassSwitch(options: [true, false], selection: $utc) { $0 ? "UTC" : "My phone's time" }.accessibilityLabel("Times")
+                GlassSwitch(options: [true, false], selection: $utc) { $0 ? "UTC" : here("My phone's time") }.accessibilityLabel("Times")
                 Heading(title: "Lock Screen and privacy")
                 Card {
                     toggle("Countdown to report", "On the Lock Screen, from 3 hours before", $countdown)
@@ -79,6 +83,8 @@ struct SettingsPage: View {
         .background(Color.base)
         .pinnedBar {
             Text("Settings").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
+                // In line with the cards, which stay in the middle of an iPad.
+                .frame(maxWidth: 700).frame(maxWidth: .infinity).besideWindowButtons()
         }
         .task(id: phase) { allowed = await Alerts.areAllowed() }
         .onChange(of: countdown) { Task { await store.spread() } }
@@ -92,9 +98,6 @@ struct SettingsPage: View {
             }
         }
         .sensoryFeedback(trigger: store.watch.running) { _, on in on ? .start : .stop }
-        .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { store.signOut() }
-        } message: { Text("The saved roster, the changes and the past flights are removed from this iPhone.") }
     }
 
     private var watchState: String {

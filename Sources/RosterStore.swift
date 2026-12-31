@@ -182,25 +182,22 @@ enum Disk {
     }
 
     private func take(_ new: Roster) -> [Change] {
-        let now = Now.date
-        var found: [Change] = []
-        if let roster, roster.crewId == new.crewId {
-            found = new.changes(since: roster, now: now)
-        } else if roster != nil {
-            // Another pilot's login: nothing of the first one stays.
-            (changes, flown) = ([], [:])
-        }
-        for flight in (roster?.crewId == new.crewId ? roster?.flights ?? [] : []) + new.flights where flight.end < now {
-            flown[flight.key] = flight.cancelled ? nil : flight
+        let now = Now.date, samePilot = roster?.crewId == new.crewId, old = samePilot ? roster : nil
+        let found = old.map { new.changes(since: $0, now: now) } ?? []
+        // Another pilot's login: nothing of the first one stays.
+        let stays = samePilot || roster == nil
+        let history = Array((found + (stays ? changes : [])).prefix(200))
+        var past = stays ? flown : [:]
+        for flight in (old?.flights ?? []) + new.flights where flight.end < now {
+            past[flight.key] = flight.cancelled ? nil : flight
         }
         let limit = now.addingTimeInterval(-400 * 86400)
-        flown = flown.filter { $0.value.end > limit }
-        changes = Array((found + changes).prefix(200))
-        roster = new
+        past = past.filter { $0.value.end > limit }
+        // Most refreshes bring nothing new. Then no page is drawn again and no file is written.
+        if roster != new { roster = new; Disk.save(new, "roster.json") }
+        if changes != history { changes = history; Disk.save(history, "changes.json") }
+        if flown != past { flown = past; Disk.save(past, "flown.json") }
         checked = now
-        Disk.save(new, "roster.json")
-        Disk.save(changes, "changes.json")
-        Disk.save(flown, "flown.json")
         UserDefaults.standard.set(now, forKey: "checked")
         return found
     }

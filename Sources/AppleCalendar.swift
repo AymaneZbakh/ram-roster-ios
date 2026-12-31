@@ -5,11 +5,14 @@ import UIKit
 @MainActor final class AppleCalendar {
     static let shared = AppleCalendar()
     private let store = EKEventStore()
+    /// The last copy made. A refresh every minute that brings nothing new must not go through the calendar each time.
+    private var done: (events: Set<Event>, at: Date)?
 
     func ask() async -> Bool {
         guard (try? await store.requestFullAccessToEvents()) == true else { return false }
         // The accounts of the phone show up only after this.
         store.reset()
+        done = nil
         return true
     }
 
@@ -86,8 +89,9 @@ import UIKit
     }
 
     func sync(_ roster: Roster) async {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let calendar = own() else { return }
         let wanted = Set(Self.events(roster))
+        if let done, done.events == wanted, done.at > Date.now.addingTimeInterval(-900) { return }
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let calendar = own() else { return }
         guard let from = wanted.map(\.start).min(), let to = wanted.map(\.end).max() else { return }
         // A day more on each side. Older events stay as a record.
         let there = store.events(matching: store.predicateForEvents(withStart: from.addingTimeInterval(-86400), end: to.addingTimeInterval(86400), calendars: [calendar]))
@@ -103,10 +107,11 @@ import UIKit
             (new.location, new.notes) = (event.place, event.notes)
             try? store.save(new, span: .thisEvent, commit: false)
         }
-        try? store.commit()
+        if (try? store.commit()) != nil { done = (wanted, Date.now) }
     }
 
     func remove() {
+        done = nil
         guard let id = UserDefaults.standard.string(forKey: "calendarID"), let calendar = store.calendar(withIdentifier: id) else { return }
         try? store.removeCalendar(calendar, commit: true)
         UserDefaults.standard.removeObject(forKey: "calendarID")
@@ -115,9 +120,21 @@ import UIKit
     /// True when the calendar is in iCloud, where it can be shared with a link.
     var isInCloud: Bool { own(create: false)?.source.sourceType == .calDAV }
 
+    /// The calendar the app made on your other device, brought here by iCloud, or before the app was installed again. With a second one every flight would show twice.
+    /// A calendar of yours that only has the same name holds other entries, and is left alone.
+    private func isOurs(_ calendar: EKCalendar) -> Bool {
+        guard calendar.title == "Roster", calendar.allowsContentModifications else { return false }
+        let events = store.events(matching: store.predicateForEvents(withStart: Date.now.addingTimeInterval(-400 * 86400), end: Date.now.addingTimeInterval(400 * 86400), calendars: [calendar]))
+        return !events.isEmpty && events.allSatisfy { ($0.notes ?? "").hasPrefix(Self.allUTC) }
+    }
+
     private func own(create: Bool = true) -> EKCalendar? {
         if let id = UserDefaults.standard.string(forKey: "calendarID"), let calendar = store.calendar(withIdentifier: id) { return calendar }
         guard create else { return nil }
+        if let made = store.calendars(for: .event).first(where: isOurs) {
+            UserDefaults.standard.set(made.calendarIdentifier, forKey: "calendarID")
+            return made
+        }
         let new = EKCalendar(for: .event, eventStore: store)
         new.title = "Roster"
         new.cgColor = UIColor(red: 200 / 255, green: 16 / 255, blue: 46 / 255, alpha: 1).cgColor

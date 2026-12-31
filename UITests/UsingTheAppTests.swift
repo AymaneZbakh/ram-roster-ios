@@ -524,6 +524,70 @@ final class PadTests: AppCase {
         picture("55 iPad upright, dark")
         XCTAssertTrue(isDark, "The dark look does not come on")
     }
+
+    /// Scrolls the list on the left until a line is clear of the bar and the menu, then touches it.
+    private func touch(_ words: String) {
+        let line = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, list = app.scrollViews.firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), words)
+        for _ in 0..<8 where line.frame.minY < 110 || line.frame.maxY > app.frame.maxY - 110 {
+            if line.frame.midY > app.frame.midY { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+        }
+        line.tap()
+    }
+
+    /// Looking from one duty to the next, turning the iPad each time: the right side always shows the duty touched last.
+    func testQuickTouchesAndTurning() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        portal("reset")
+        start(madeUpDay)
+        for (n, turn) in [UIDeviceOrientation.portrait, .landscapeRight, .portrait, .landscapeLeft].enumerated() {
+            XCUIDevice.shared.orientation = turn
+            sleep(2)
+            for (line, step) in [("CMN → BRU", "AT 832 to BRU"), ("CMN → LIS", "AT 982 to LIS"), ("CMN → CDG", "AT 760 to CDG")] {
+                touch(line)
+                see(step, 4)
+            }
+            let screen = app.windows.firstMatch.frame
+            XCTAssertEqual(app.staticTexts["December 2026"].firstMatch.frame.midX, screen.midX, accuracy: 12, "The month is not in the middle")
+            XCTAssertGreaterThan(app.buttons["Refresh"].firstMatch.frame.maxX, screen.maxX - 24, "Refresh is not on the right")
+            if n < 2 { picture("56 iPad turned \(n + 1)") }
+        }
+        // A question opens next to its button, and touching anywhere else closes it.
+        tab("Settings")
+        see("Your login stays on this iPad")
+        let button = app.buttons["Sign out"].firstMatch, place = button.frame
+        button.tap()
+        see("are removed from this iPad")
+        sleep(1)
+        picture("57 iPad sign out")
+        XCTAssertLessThan(abs(anything("are removed from this iPad").frame.midY - place.midY), 260, "The question is far from its button")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.7)).tap()
+        sleep(1)
+        XCTAssertFalse(anything("are removed from this iPad").exists)
+        tab("Roster")
+        XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 5))
+    }
+
+    /// A narrow window has one side, like an iPhone. iPadOS keeps the size, so this must stay the last test of the class: they run by name.
+    func testUsingANarrowWindow() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        portal("reset")
+        start(madeUpDay)
+        let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -5, dy: -5))
+        corner.press(forDuration: 0.4, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(3)
+        picture("58 iPad narrow window")
+        try XCTSkipIf(app.windows.firstMatch.frame.width > 700, "iPadOS did not make the window smaller")
+        XCTAssertTrue(app.buttons["boarding pass"].exists)
+        XCTAssertFalse(anything("AT 760 to CDG").exists, "Two sides in a narrow window")
+        app.buttons["boarding pass"].tap()
+        see("AT 760 to CDG")
+        sleep(1)
+        picture("59 iPad narrow window, duty")
+        close()
+    }
 }
 
 /// Puts the widget on the Home Screen by hand, then makes the Home Screen clear, where iOS draws its Liquid Glass.

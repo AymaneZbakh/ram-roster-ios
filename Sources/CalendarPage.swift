@@ -38,8 +38,16 @@ struct CalendarPage: View {
                     }
                     .buttonStyle(.plain)
                     Line()
-                    Setting(title: "Add to iPhone Calendar", note: "Flights with aircraft and crew, layovers with hotel. Updates with every refresh.") {
-                        Toggle("Add to iPhone Calendar", isOn: Binding { appleCalendar } set: { $0 ? add() : (asksToRemove = true) }).labelsHidden().tint(Color.brand)
+                    Setting(title: here("Add to iPhone Calendar"), note: "Flights with aircraft and crew, layovers with hotel. Updates with every refresh.") {
+                        Toggle(here("Add to iPhone Calendar"), isOn: Binding { appleCalendar } set: { $0 ? add() : (asksToRemove = true) }).labelsHidden().tint(Color.brand)
+                            // On the switch, not on the page: an iPad opens the question next to what it belongs to.
+                            .confirmationDialog("Remove the Roster calendar?", isPresented: $asksToRemove, titleVisibility: .visible) {
+                                Button("Remove it", role: .destructive) {
+                                    appleCalendar = false
+                                    AppleCalendar.shared.remove()
+                                }
+                                Button("Keep it, stop updating") { appleCalendar = false }
+                            } message: { Text("It also disappears from your other devices, and from your family's phones if you share it.") }
                     }
                 }
             }
@@ -54,13 +62,6 @@ struct CalendarPage: View {
             Button("Open Settings") { openSettings() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Allow full access for Roster. The app uses it only for its own calendar.") }
-        .confirmationDialog("Remove the Roster calendar?", isPresented: $asksToRemove, titleVisibility: .visible) {
-            Button("Remove it", role: .destructive) {
-                appleCalendar = false
-                AppleCalendar.shared.remove()
-            }
-            Button("Keep it, stop updating") { appleCalendar = false }
-        } message: { Text("If you share it, it also disappears from your family's phones.") }
     }
 
     private func add() {

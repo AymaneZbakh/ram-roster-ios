@@ -50,6 +50,8 @@ struct RootView: View {
     /// The duty chosen for the right of an iPad.
     @State private var chosen: String?
     @Environment(\.horizontalSizeClass) private var width
+    /// A window of iPadOS 26 can be made narrower than two sides need, and still count as wide.
+    @State private var hasRoom = true
     @State private var month: Month?
     @AppStorage("appearance") private var appearance = Appearance.auto
     @AppStorage("utc") private var utc = true
@@ -62,6 +64,7 @@ struct RootView: View {
         Group {
             if store.login == nil { SignInPage() } else { tabs }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 700 } action: { hasRoom = $0 }
         .tint(Color.brandText)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .preferredColorScheme(appearance.scheme)
@@ -108,7 +111,7 @@ struct RootView: View {
 
     /// On an iPad with room for it: the chosen duty, or else the next one.
     private var side: Side? {
-        guard isPad, width == .regular else { return nil }
+        guard isPad, width == .regular, hasRoom else { return nil }
         let still = store.roster?.duties.contains { $0.id == chosen } == true
         return Side(duty: still ? chosen : store.roster?.next(Now.date)?.duty.id)
     }
@@ -192,6 +195,7 @@ struct TopBar: View {
             .accessibilityValue(done ? "Up to date" : "")
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
+        .besideWindowButtons()
         .sensoryFeedback(.selection, trigger: month)
         .onChange(of: store.outcome) { _, new in
             timer?.cancel()

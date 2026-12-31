@@ -55,19 +55,33 @@ extension String {
 }
 
 /// Reads the public service of the US National Weather Service. Only airport codes are sent.
-enum Weather {
+@MainActor enum Weather {
+    /// What was answered and when, also for an airport without a report.
+    private static var answers: [String: (metar: Metar?, asked: Date)] = [:]
+
+    /// The reports already here. After an hour and a half they are not the weather now any more.
+    static func kept(_ icao: [String]) -> [String: Metar] {
+        icao.reduce(into: [:]) { found, code in
+            if let answer = answers[code], answer.asked > Date.now.addingTimeInterval(-5400) { found[code] = answer.metar }
+        }
+    }
+
+    /// Asks again after ten minutes. Looking from one duty to the next on an iPad must not fetch the same airports each time.
     static func latest(_ icao: [String]) async -> [String: Metar] {
         #if DEBUG
         if let made = UserDefaults.standard.string(forKey: "metar") {
             return Dictionary(made.components(separatedBy: ";").map { (String($0.prefix(4)), Metar(raw: $0, time: Now.date.addingTimeInterval(-20 * 60))) }) { $1 }
         }
         #endif
-        guard !icao.isEmpty, let url = URL(string: "https://aviationweather.gov/api/data/metar?format=json&ids=\(icao.joined(separator: ","))"),
-              let (data, _) = try? await URLSession.shared.data(from: url) else { return [:] }
-        return read(data)
+        let old = icao.filter { (answers[$0]?.asked ?? .distantPast) < Date.now.addingTimeInterval(-600) }
+        guard !old.isEmpty, let url = URL(string: "https://aviationweather.gov/api/data/metar?format=json&ids=\(old.joined(separator: ","))"),
+              let (data, reply) = try? await URLSession.shared.data(from: url), let status = (reply as? HTTPURLResponse)?.statusCode, 200..<300 ~= status else { return kept(icao) }
+        let found = read(data)
+        for code in old { answers[code] = (found[code], Date.now) }
+        return kept(icao)
     }
 
-    static func read(_ data: Data) -> [String: Metar] {
+    nonisolated static func read(_ data: Data) -> [String: Metar] {
         let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
         return list.reduce(into: [:]) { found, item in
             guard let icao = item["icaoId"] as? String, let raw = item["rawOb"] as? String, found[icao] == nil else { return }
