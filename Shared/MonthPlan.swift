@@ -96,7 +96,7 @@ extension Roster {
         for day in month.days {
             let found = entries(on: day, times)
             let row = found.isEmpty
-                ? Row(days: [day], entries: [Entry(color: .free, title: day < first || day > last ? "Nothing in the roster" : "No duty")])
+                ? Row(days: [day], entries: [Entry(color: .free, title: day < first || day > last ? "Nothing in the roster" : "OFF")])
                 : Row(days: [day], entries: found.map(\.entry))
             if let before = rows.last, before.isCalm, row.isCalm, day != today, before.days.last != today, before.entries[0].title == row.entries[0].title {
                 rows[rows.count - 1].days.append(day)

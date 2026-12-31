@@ -48,7 +48,7 @@ def soon():
 def roster():
     if state["version"] == "soon": return soon()
     if state["version"] == "short": return {"entity": {"crewId": 4242, "activities": [whole(1, "CM", "REPOS MEDICAL")]}}
-    late = state["version"] == "changed"
+    late = state["version"] in ("changed", "january")
     list_ = [
         trip(report(-13, "07:00"), leg(-13, "08:00", 762, "CMN", "CDG", 185), stay(-13, "11:35", 1165, "CDG", "CREW HOTEL PARIS"), report(-12, "07:00", "CDG"), leg(-12, "08:00", 763, "CDG", "CMN", 190)),
         trip(report(-8, "08:00"), leg(-8, "09:00", 834, "CMN", "BRU", 205, people=OTHER), leg(-8, "13:20", 835, "BRU", "CMN", 210, people=OTHER)),
@@ -62,6 +62,8 @@ def roster():
         ground(10, "08:00", 240, "FB", "SIM", "FULL FLIGHT", isTraining=True, assignedCrew=crew([EXAMINER, CREW[0]])),
         trip(report(12, "21:30"), leg(12, "22:30", 501, "CMN", "DSS", 215), stay(13, "02:15", 1300, "DSS", "CREW HOTEL DAKAR"), leg(14, "01:10", 502, "DSS", "CMN", 210)),
         *[whole(day, "CA", "CONGE ANNUEL") for day in (15, 16, 17)],
+        # The first of January is day 18.
+        *[trip(report(day, "07:00"), leg(day, "08:00", 760, "CMN", "CDG", 185), leg(day, "12:00", 761, "CDG", "CMN", 190)) for day in (19, 22, 25, 29, 33, 40) if state["version"] == "january"],
     ]
     return {"entity": {"crewId": 4242, "activities": list_}}
 

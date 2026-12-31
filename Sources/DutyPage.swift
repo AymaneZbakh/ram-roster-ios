@@ -334,7 +334,7 @@ struct WeatherLine: View {
     }
 }
 
-/// One line of the crew: the name, then the position. Pilots stand out.
+/// One line of the crew: the name with the matricule under it, then the position. Pilots stand out.
 struct MateView: View {
     let mate: Mate
     var isMe = false
@@ -342,7 +342,10 @@ struct MateView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(isMe ? "You" : mate.name).fontWeight(mate.isPilot || mate.position == "EF" ? .semibold : .regular).lineLimit(2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(isMe ? "You" : mate.name).fontWeight(mate.isPilot || mate.position == "EF" ? .semibold : .regular).lineLimit(2)
+                if !mate.id.isEmpty { Text(mate.id).font(.footnote.monospacedDigit()).foregroundStyle(.secondary).accessibilityLabel("Matricule \(mate.id)") }
+            }
             Spacer(minLength: 8)
             if hasNumber { Image(systemName: "phone.fill").font(.subheadline).foregroundStyle(Color.brandText).accessibilityLabel("Has a number") }
             Text(mate.role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)

@@ -89,7 +89,7 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(rows.map { $0.days.count == 1 ? "\($0.days[0].day)" : "\($0.days[0].day)-\($0.days.last!.day)" },
                        ["1", "2", "3-5", "6", "7", "8", "9", "10", "11", "12-13", "14", "15", "16", "17-18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29-31"])
         func titles(_ day: Int) -> [String] { rows.first { $0.days.contains(dec(day)) }!.entries.map { "\($0.title) \($0.note) \($0.time) \($0.length)".trimmingCharacters(in: .whitespaces) } }
-        XCTAssertEqual(titles(4), ["No duty"])
+        XCTAssertEqual(titles(4), ["OFF"])
         XCTAssertEqual(titles(14), ["Day off"])
         XCTAssertEqual(titles(15), ["CMN → CDG AT 760 08:00 to 11:05 3:05", "Layover CDG 19:25"])
         XCTAssertEqual(titles(19), ["Reserve 3 RV3 06:00 to 14:00 8:00"])
@@ -127,7 +127,7 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(try made(reserve(8) + "," + reserve(9)).ribbons(december, utc).map(\.first), [dec(8), dec(9)])
     }
 
-    /// A flight that leaves just after midnight: the evening before has a report time, so it must never read "No duty".
+    /// A flight that leaves just after midnight: the evening before has a report time, so it must never read "OFF".
     func testReportTheEveningBefore() throws {
         let trip = #"{"type":"trip","activities":[{"type":"briefing","startStation":"CMN","endStation":"CMN","startTime":"2026-12-10T23:10:00Z","endTime":"2026-12-11T00:10:00Z"},{"type":"flight-leg","flightNumber":760,"startStation":"CMN","endStation":"CDG","startTime":"2026-12-11T00:10:00Z","endTime":"2026-12-11T03:15:00Z"}]}"#
         let roster = try made(trip), evening = roster.entries(on: dec(10), utc)
@@ -254,11 +254,40 @@ final class ChangesTests: XCTestCase {
         XCTAssertFalse("\(swap.alert(utc)!)".contains("Alami") || "\(swap.alert(utc)!)".contains("Idrissi"))
     }
 
+    private func duties(_ month: String, _ days: ClosedRange<Int>, number: Int = 0) -> String {
+        days.map { #"{"type":"trip","activities":[{"type":"flight-leg","carrier":"AT","flightNumber":\#(number + $0),"startStation":"CMN","endStation":"CDG","startTime":"\#(month)-\#($0)T08:00:00Z","endTime":"\#(month)-\#($0)T11:00:00Z"}]}"# }.joined(separator: ",")
+    }
+
     func testANewMonthIsOneAlert() throws {
-        let january = (10...19).map { #"{"type":"trip","activities":[{"type":"flight-leg","carrier":"AT","flightNumber":\#($0),"startStation":"CMN","endStation":"CDG","startTime":"2027-01-\#($0)T08:00:00Z","endTime":"2027-01-\#($0)T11:00:00Z"}]}"# }.joined(separator: ",")
-        let alert = try made(january).changes(since: made(flight("2026-12-01T08:00", "2026-12-01T11:05")), now: evening).alert(utc)
-        XCTAssertEqual(alert?.title, "10 roster changes")
-        XCTAssertEqual(alert?.body, "AT 10 added, Sun 10 Jan\nAT 11 added, Mon 11 Jan\nAT 12 added, Tue 12 Jan\nand 7 more")
+        let december = flight("2026-12-20T08:00", "2026-12-20T11:05"), old = try made(december), new = try made(december + "," + duties("2027-01", 10...19))
+        let found = new.changes(since: old, now: evening)
+        XCTAssertEqual(found.map(\.title), ["January roster is out"])
+        XCTAssertEqual(found.alert(utc)?.title, "January roster is out")
+        XCTAssertEqual(found.alert(utc)?.body, "10 duties, the first on Sun 10 Jan")
+        // Said once: the next look finds nothing, and one more flight later is an ordinary change.
+        XCTAssertEqual(new.changes(since: new, now: evening), [])
+        XCTAssertEqual(try made(december + "," + duties("2027-01", 10...20)).changes(since: new, now: evening).map(\.title), ["AT 20 added"])
+    }
+
+    func testANewMonthNextToOtherNews() throws {
+        // A simulator of January known before the rest, leave days of January too, and a December flight that moves in the same look.
+        let simulator = #"{"type":"trip","activities":[{"type":"ground-task","startTime":"2027-01-05T08:00:00Z","endTime":"2027-01-05T12:00:00Z","isTraining":true,"activityCode":{"id":"FB","group":"SIM"}}]}"#
+        let leave = #"{"type":"personal-activity","startTime":"2027-01-25T00:00:00Z","durationMinutes":1440,"activityCode":{"id":"CA"}}"#
+        let known = simulator + "," + leave
+        let found = try made(flight("2026-12-20T09:00", "2026-12-20T12:05") + "," + known + "," + duties("2027-01", 10...13)).changes(since: made(flight("2026-12-20T08:00", "2026-12-20T11:05") + "," + known), now: evening)
+        XCTAssertEqual(found.map(\.title), ["AT 760 moved", "January roster is out"])
+        XCTAssertEqual(found.alert(utc)?.title, "January roster is out")
+        XCTAssertEqual(found.alert(utc)?.body, "4 duties, the first on Sun 10 Jan\nand 1 more change")
+    }
+
+    func testAChangedMonthIsNoNewMonth() throws {
+        // Three more flights in the month that is running: ordinary changes.
+        let old = try made(duties("2026-12", 10...16)), new = try made(duties("2026-12", 10...19))
+        XCTAssertEqual(new.changes(since: old, now: evening).alert(utc)?.title, "3 roster changes")
+        // One duty of the next month is not its roster yet.
+        XCTAssertEqual(try made(duties("2026-12", 10...16) + "," + duties("2027-01", 10...10, number: 100)).changes(since: old, now: evening).map(\.title), ["AT 110 added"])
+        // RAM was late: January had begun with nothing in it.
+        XCTAssertEqual(try made(duties("2026-12", 10...16) + "," + duties("2027-01", 10...14)).changes(since: old, now: date("2027-01-02T10:00")).map(\.title), ["January roster is out"])
     }
 }
 

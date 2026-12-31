@@ -2,7 +2,7 @@ import Foundation
 
 /// One difference between two versions of the roster.
 struct Change: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case added, removed, cancelled, moved, report, pilot }
+    enum Kind: String, Codable { case added, removed, cancelled, moved, report, pilot, month }
 
     var id = UUID()
     var kind: Kind
@@ -32,6 +32,7 @@ struct Change: Codable, Hashable, Identifiable {
         case .moved: "\(name) moved"
         case .report: "\(name): report time moved"
         case .pilot: "\(name): other pilot changed"
+        case .month: "\(name) roster is out"
         }
     }
 
@@ -52,6 +53,7 @@ struct Change: Codable, Hashable, Identifiable {
     /// One line for the Lock Screen. No colleague is named there.
     func line(_ times: Times) -> String {
         let day = Times.dated(times.day(date)), zone = times.isUTC ? " UTC" : ""
+        if kind == .month { return "\(route), the first on \(day)" }
         if kind != .pilot, let (old, new) = values(times) { return "\(day), \(old) → \(new)\(zone)" }
         guard kind != .pilot, let span = new ?? old else { return route.isEmpty ? day : "\(day), \(route)" }
         return [day, route, times.span(span.start, span.end) + zone].filter { !$0.isEmpty }.joined(separator: ", ")
@@ -83,16 +85,38 @@ extension Roster {
         return items
     }
 
+    /// The months this roster brings for the first time, with their new duties. A simulator or the end of a trip can be known
+    /// before the rest, so one or two duties do not make a month known.
+    private func newMonths(since old: Roster, now: Date) -> [Month: [Duty]] {
+        func month(_ duty: Duty) -> Month { Month(Day(duty.start, .gmt)) }
+        let before = Dictionary(grouping: old.duties.filter { !$0.isFree }, by: month), today = Month(Day(now, .gmt))
+        var found: [Month: [Duty]] = [:]
+        for (one, duties) in Dictionary(grouping: self.duties.filter { !$0.isFree && $0.start > now }, by: month) {
+            let known = before[one] ?? []
+            let new = duties.filter { duty in !known.contains { $0.id == duty.id } }
+            // RAM can be late: the month may have begun already, but then nothing at all of it was there.
+            let isNew = one > today ? known.count < 3 : !old.duties.contains { month($0) == one }
+            if isNew, new.count >= 3 { found[one] = new }
+        }
+        return found
+    }
+
     /// The differences that still matter: past duties are left alone.
     func changes(since old: Roster, now: Date) -> [Change] {
         let before = old.items, after = items
-        var found: [Change] = []
+        var found: [Change] = [], inNewMonth: Set<String> = []
+        // A new month is one piece of news, not thirty added duties.
+        for (month, duties) in newMonths(since: old, now: now) {
+            guard let start = duties.map(\.start).min(), let end = duties.map(\.end).max() else { continue }
+            found.append(Change(kind: .month, name: Times.name(month), route: "\(duties.count) duties", key: "month-\(month.year)-\(month.month)", new: .init(start: start, end: end), seen: now))
+            for duty in duties { inNewMonth.formUnion(duty.flights.isEmpty ? [duty.id] : duty.flights.map(\.key)) }
+        }
         for (key, item) in after where item.span.start > now || (before[key]?.span.start ?? .distantPast) > now {
             func change(_ kind: Change.Kind, _ was: Item?) -> Change {
                 Change(kind: kind, name: item.name, route: item.route, key: key, old: was?.span, new: item.span, seen: now)
             }
             guard let was = before[key] else {
-                if !item.cancelled { found.append(change(.added, nil)) }
+                if !item.cancelled, !inNewMonth.contains(key) { found.append(change(.added, nil)) }
                 continue
             }
             let moved = max(abs(item.span.start.timeIntervalSince(was.span.start)), abs(item.span.end.timeIntervalSince(was.span.end)))
@@ -122,10 +146,13 @@ extension Roster {
 }
 
 extension [Change] {
-    /// The alert for everything found in one look: a new month is one alert, not thirty.
+    /// The alert for everything found in one look. A new month is said first.
     func alert(_ times: Times) -> (title: String, body: String)? {
-        guard let first else { return nil }
-        if count == 1 { return (first.title, first.line(times)) }
+        guard let one = first else { return nil }
+        if let month = first(where: { $0.kind == .month }) {
+            return (month.title, month.line(times) + (count == 1 ? "" : "\nand \(count - 1) more \(count == 2 ? "change" : "changes")"))
+        }
+        if count == 1 { return (one.title, one.line(times)) }
         let lines = prefix(3).map { "\($0.title), \(Times.dated(times.day($0.date)))" }
         return ("\(count) roster changes", (lines + (count > 3 ? ["and \(count - 3) more"] : [])).joined(separator: "\n"))
     }

@@ -229,13 +229,14 @@ struct NewsCard: View {
     let open: () -> Void
 
     var body: some View {
-        if let latest = store.news.first {
+        let news = store.news, month = news.first { $0.kind == .month }
+        if let latest = month ?? news.first {
             Button(action: open) {
                 HStack(spacing: 12) {
-                    Image(systemName: "arrow.left.arrow.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color.amberText).frame(width: 38, height: 38).background(Color.amberCard, in: Circle())
+                    Image(systemName: month == nil ? "arrow.left.arrow.right" : "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(Color.amberText).frame(width: 38, height: 38).background(Color.amberCard, in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(store.news.count == 1 ? headline(latest) : "\(store.news.count) roster changes").font(.headline)
-                        Text(store.news.count == 1 ? "\(Times.long(times.day(latest.date))), changed \(ago(latest.seen, from: now))" : "The latest \(ago(latest.seen, from: now))").font(.subheadline).foregroundStyle(.secondary)
+                        Text(news.count == 1 || month != nil ? headline(latest) : "\(news.count) roster changes").font(.headline)
+                        Text(when(latest, alone: news.count == 1)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -248,6 +249,11 @@ struct NewsCard: View {
             .accessibilityIdentifier("news")
             .padding(.top, 12)
         }
+    }
+
+    private func when(_ change: Change, alone: Bool) -> String {
+        if change.kind == .month { return change.line(times) }
+        return alone ? "\(Times.long(times.day(change.date))), changed \(ago(change.seen, from: now))" : "The latest \(ago(change.seen, from: now))"
     }
 
     private func headline(_ change: Change) -> String {

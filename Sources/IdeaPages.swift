@@ -45,13 +45,14 @@ private struct ChangeLine: View {
 
     private var color: Color {
         switch change.kind {
-        case .added: .sea
+        case .added, .month: .sea
         case .removed, .cancelled: .brand
         case .moved, .report, .pilot: .amber
         }
     }
 
     private var detail: Text {
+        if change.kind == .month { return Text(change.line(times)) }
         let day = Text("\(Times.short(times.day(change.date))), ")
         if let (old, new) = change.values(times) { return day + Text(old).strikethrough() + Text("  ") + Text(new).fontWeight(.semibold).foregroundColor(.primary) }
         let span = change.new ?? change.old

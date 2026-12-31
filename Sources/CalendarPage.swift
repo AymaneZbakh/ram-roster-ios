@@ -26,7 +26,7 @@ struct CalendarPage: View {
                     grid(roster)
                     let found = roster.entries(on: day, times).map(\.entry)
                     let known = (roster.firstDay(times) ?? day)...(roster.lastDay(times) ?? day)
-                    let row = Row(days: [day], entries: found.isEmpty ? [Entry(color: .free, title: known.contains(day) ? "No duty" : "Nothing in the roster")] : found)
+                    let row = Row(days: [day], entries: found.isEmpty ? [Entry(color: .free, title: known.contains(day) ? "OFF" : "Nothing in the roster")] : found)
                     Card { RowView(row: row, isToday: day == today, marks: store.marks, chosen: side?.duty) { open(.duty($0)) } }.padding(.top, 12)
                 }
                 Heading(title: "Share")

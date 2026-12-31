@@ -162,6 +162,7 @@ final class UsingTheAppTests: AppCase {
         XCTAssertTrue(done.waitForNonExistence(timeout: 6), "The check mark stays")
         app.swipeUp()
         sleep(1)
+        see("OFF")
         picture("03 roster lower")
         app.swipeUp()
         app.swipeUp()
@@ -198,7 +199,7 @@ final class UsingTheAppTests: AppCase {
         picture("07 duty")
         app.swipeUp()
         sleep(1)
-        see("Youssef Alami")
+        see("Youssef Alami, Matricule 7001")
         see("FO")
         picture("08 duty lower")
         app.swipeDown()
@@ -483,6 +484,16 @@ final class UsingTheAppTests: AppCase {
         app.swipeUp()
         see("Moved")
         picture("23 marked in the month")
+
+        // RAM brings out the next month: one piece of news.
+        portal("version=january")
+        for _ in 0..<4 where !app.buttons["Refresh"].isHittable { app.swipeDown() }
+        app.buttons["Refresh"].tap()
+        see("January roster is out", 20)
+        see("6 duties, the first on Sat 2 Jan")
+        for _ in 0..<3 { app.swipeDown() }
+        sleep(1)
+        picture("24 new month")
     }
 
     func testAnExtraStepOnRamsPage() {

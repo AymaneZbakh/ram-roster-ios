@@ -244,7 +244,7 @@ enum Disk {
             case .moved: "Moved"
             case .report: "Report moved"
             case .pilot: "Pilot changed"
-            case .removed, .cancelled: nil
+            case .removed, .cancelled, .month: nil
             }
         }
     }
