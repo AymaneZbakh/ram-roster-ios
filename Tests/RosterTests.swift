@@ -107,7 +107,24 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(roster.entries(on: dec(4), utc).map(\.entry.title), ["Layover JFK"])
         XCTAssertEqual(roster.entries(on: dec(6), utc).map(\.entry.time), ["Lands 04:00"])
         XCTAssertEqual(roster.totals(december, utc).free, 0)
-        XCTAssertEqual((2...6).map { roster.band(on: dec($0), utc).map { "\($0.tag) \($0.starts) \($0.ends)" } }, ["JFK true false", "JFK false false", "JFK false false", "JFK false false", "JFK false true"])
+        XCTAssertEqual(ribbons(roster), ["JFK 2-6"])
+    }
+
+    /// The ribbons of a month, with "<" and ">" where they come from another week or go on in the next one.
+    private func ribbons(_ roster: Roster, _ month: Month = december) -> [String] {
+        roster.ribbons(month, utc).map { "\($0.tag) \($0.starts ? "" : "<")\($0.first.day)-\($0.last.day)\($0.ends ? "" : ">")" }
+    }
+
+    /// A trip is one ribbon, cut only between Sunday and Monday. Days of leave in a row are one ribbon too, though the portal writes each on its own.
+    func testRibbonsOfTheCalendar() throws {
+        XCTAssertEqual(ribbons(try roster()), ["CDG 1-2", "BRU 6-6", "RV3 8-8", "ALG 10-11", "Off 14-14", "CDG 15-16", "RV3 19-19", "BRU 20-20", "LIS 22-23", "SIM 24-24", "DSS 26-27>", "DSS <28-28", "Leave 29-31"])
+        // Over the end of a month: it goes on in the next one, where it does not start again.
+        let trip = try made(flight("2026-12-31T22:00", "2027-01-01T01:05"))
+        XCTAssertEqual(ribbons(trip), ["CDG 31-31>"])
+        XCTAssertEqual(ribbons(trip, Month(Day(year: 2027, month: 1, day: 1))), ["CDG <1-1"])
+        // Two reserves in a row stay two: each is a duty of its own.
+        let reserve = { (day: Int) in #"{"type":"ground","activityCode":{"id":"RV3","description":"RESERVE 3"},"isStandby":true,"startTime":"2026-12-0\#(day)T06:00:00Z","endTime":"2026-12-0\#(day)T14:00:00Z"}"# }
+        XCTAssertEqual(try made(reserve(8) + "," + reserve(9)).ribbons(december, utc).map(\.first), [dec(8), dec(9)])
     }
 
     /// A flight that leaves just after midnight: the evening before has a report time, so it must never read "No duty".
@@ -157,7 +174,7 @@ final class RosterTests: XCTestCase {
         let now = time {
             _ = roster.rows(december, utc, today: dec(14))
             _ = roster.totals(december, utc)
-            for day in december.days { _ = roster.band(on: day, utc) }
+            _ = roster.ribbons(december, utc)
         }
         // The same number of days, asked from Apple's Calendar as before.
         let before = time { for n in 0..<(31 * 90 * 4) { _ = Calendar.gregorian(.gmt).dateComponents([.year, .month, .day], from: evening + Double(n)) } }

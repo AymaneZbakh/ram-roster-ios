@@ -26,9 +26,21 @@ struct Row: Hashable, Identifiable {
     var isCalm: Bool { entries.count == 1 && entries[0].color == .free && entries[0].time.isEmpty }
 }
 
+/// What a day carries in the calendar. Days with the same key belong together.
 struct Band: Equatable {
     var color: Entry.Color
     var tag: String
+    var key: String
+}
+
+/// A trip in the calendar, or days off in a row: one piece for each week it touches.
+struct Ribbon: Equatable {
+    var color: Entry.Color
+    var tag: String
+    var key: String
+    var first: Day
+    var last: Day
+    /// False where it comes from the week before or goes on in the next one.
     var starts: Bool
     var ends: Bool
 }
@@ -108,12 +120,29 @@ extension Roster {
         return totals
     }
 
-    /// The coloured label of a day in the calendar. A duty over several days is one long label.
     func band(on day: Day, _ times: Times) -> Band? {
         let here = duties.filter { days($0, times).contains(day) }
         guard let duty = here.first(where: { !$0.isFree }) ?? here.first else { return nil }
-        let range = days(duty, times), entry = Entry(duty, times)
-        return Band(color: entry.color, tag: duty.kind == .flight ? duty.destination : entry.tag, starts: range.lowerBound == day, ends: range.upperBound == day)
+        let entry = Entry(duty, times), tag = duty.kind == .flight ? duty.destination : entry.tag
+        // The portal writes each whole day of leave on its own. In the calendar they are one.
+        return Band(color: entry.color, tag: tag, key: duty.allDay ? tag : duty.id)
+    }
+
+    func ribbons(_ month: Month, _ times: Times) -> [Ribbon] {
+        // With the day before and the day after the month, to know what goes on there.
+        let days = (-1...month.days.count).map(month.first.adding), bands = days.map { band(on: $0, times) }
+        var ribbons: [Ribbon] = []
+        for n in 1..<(days.count - 1) {
+            guard let band = bands[n] else { continue }
+            let starts = bands[n - 1]?.key != band.key, ends = bands[n + 1]?.key != band.key
+            if !starts, n > 1, days[n].weekday > 0 {
+                ribbons[ribbons.count - 1].last = days[n]
+                ribbons[ribbons.count - 1].ends = ends
+            } else {
+                ribbons.append(Ribbon(color: band.color, tag: band.tag, key: band.key, first: days[n], last: days[n], starts: starts, ends: ends))
+            }
+        }
+        return ribbons
     }
 
     var flights: [Step] { duties.flatMap(\.flights) }

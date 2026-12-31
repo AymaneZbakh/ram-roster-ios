@@ -359,16 +359,19 @@ extension Entry.Color {
         }
     }
 
-    /// Label in the calendar: its background and its words.
+    /// Ribbon in the calendar: its background and its words.
     var label: (back: SwiftUI.Color, words: SwiftUI.Color) {
         switch self {
-        case .flight: (.brand, .white)
+        case .flight: (.flightCard, .flightText)
         case .layover: (.seaCard, .seaText)
         case .standby: (.amberCard, .amberText)
         case .training: (.violetCard, .violetText)
         case .medical, .other, .free: (.tile, .primary)
         }
     }
+
+    /// The ribbon of the duty you touched, in its full colour.
+    var full: (back: SwiftUI.Color, words: SwiftUI.Color) { self == .flight ? (.brand, .white) : (label.words, label.back) }
 }
 
 extension Color {

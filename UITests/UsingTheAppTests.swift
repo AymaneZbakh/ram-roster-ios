@@ -245,6 +245,13 @@ final class UsingTheAppTests: AppCase {
         sleep(1)
         picture("15 roster dark")
         XCTAssertTrue(isDark, "The dark look does not come on")
+        // A day in the middle of a trip that goes on after Sunday.
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sunday 27'")).firstMatch.tap()
+        see("Layover DSS")
+        sleep(1)
+        picture("15b calendar dark")
+        app.tabBars.buttons["Roster"].tap()
         pass.tap()
         sleep(2)
         picture("16 duty dark")

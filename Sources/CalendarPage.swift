@@ -79,20 +79,23 @@ struct CalendarPage: View {
     }
 
     private func grid(_ roster: Roster) -> some View {
-        Card {
+        let ribbons = roster.ribbons(month, times), band = roster.band(on: day, times)
+        let places = [Day?](repeating: nil, count: month.first.weekday) + month.days.map(Optional.some)
+        return Card {
             VStack(spacing: 6) {
                 HStack(spacing: 0) {
-                    ForEach(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], id: \.self) { Text($0).font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
+                    ForEach(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], id: \.self) { Text($0).font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
                 }
                 .accessibilityHidden(true)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 5) {
-                    ForEach(0..<month.first.weekday, id: \.self) { _ in Color.clear.frame(height: 1).accessibilityHidden(true) }
-                    ForEach(month.days, id: \.self) { cell in
-                        Button { pick(cell, roster) } label: { DayCell(day: cell, band: roster.band(on: cell, times), isToday: cell == today, isPicked: cell == day) }.buttonStyle(.plain)
-                    }
+                ForEach(Array(stride(from: 0, to: places.count, by: 7)), id: \.self) { start in
+                    let week = Array(places[start..<min(start + 7, places.count)])
+                    // A free day has no duty to light up. It gets the circle alone.
+                    WeekRow(days: week, ribbons: ribbons.filter { week.contains($0.first) }, today: today, picked: day, lit: band?.color == .free ? nil : band?.key, pick: { pick($0, roster) })
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 14)
+            .padding(.horizontal, 8).padding(.vertical, 14)
+            // The seven columns do not grow, so the numbers in them stop growing here.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .gesture(DragGesture(minimumDistance: 40).onEnded { drag in
             guard abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
@@ -103,36 +106,81 @@ struct CalendarPage: View {
     }
 }
 
-/// A day with its coloured label. The label of a trip runs on into the next day.
-private struct DayCell: View {
-    let day: Day
-    let band: Band?
-    let isToday: Bool
-    let isPicked: Bool
+/// A week of the calendar. The ribbons lie under the numbers, each drawn in one piece.
+private struct WeekRow: View {
+    let days: [Day?]
+    let ribbons: [Ribbon]
+    let today: Day
+    let picked: Day
+    /// The key of the duty that was touched.
+    let lit: String?
+    let pick: (Day) -> Void
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 50
+    @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 28
 
     var body: some View {
-        VStack(spacing: 3) {
-            Text("\(day.day)").font(.body.weight(isToday || isPicked ? .semibold : .regular))
-                .foregroundStyle(isPicked ? Color.base : isToday ? Color.brandText : .primary)
-                .frame(width: 32, height: 32)
-                .background { if isPicked { Circle().fill(Color.primary) } }
-            ZStack {
-                if let band {
-                    let round: CGFloat = 10
-                    UnevenRoundedRectangle(topLeadingRadius: band.starts ? round : 0, bottomLeadingRadius: band.starts ? round : 0, bottomTrailingRadius: band.ends ? round : 0, topTrailingRadius: band.ends ? round : 0)
-                        .fill(band.color.label.back)
-                        .padding(.leading, band.starts ? 2 : 0).padding(.trailing, band.ends ? 2 : 0)
-                    // A trip that goes on past Sunday says its name again on Monday.
-                    if band.starts || day.weekday == 0 || day.day == 1 { Text(band.tag).font(.caption2.weight(.bold)).foregroundStyle(band.color.label.words).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4) }
+        HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { n in
+                if n < days.count, let day = days[n] { cell(day) } else { Color.clear.accessibilityHidden(true) }
+            }
+        }
+        .frame(height: height)
+        .background {
+            GeometryReader { space in
+                let wide = space.size.width / 7
+                ForEach(ribbons, id: \.first) { ribbon in
+                    RibbonView(ribbon: ribbon, lit: ribbon.key == lit)
+                        .frame(width: wide * CGFloat(ribbon.first.days(to: ribbon.last) + 1), height: height)
+                        .offset(x: wide * CGFloat(ribbon.first.weekday))
                 }
             }
-            .frame(height: 20)
+            .accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Times.long(day))\(band.map { ", \($0.tag)" } ?? "")")
-        .accessibilityAddTraits(isPicked ? .isSelected : [])
+        .animation(.snappy(duration: 0.2), value: picked)
+    }
+
+    private func cell(_ day: Day) -> some View {
+        let ribbon = ribbons.first { $0.first <= day && day <= $0.last }, colors = mark(day, ribbon)
+        return Button { pick(day) } label: {
+            Text("\(day.day)").font(.body.weight(day == today || day == picked ? .semibold : .regular)).foregroundStyle(colors.number)
+                .frame(width: circle, height: circle)
+                .background(colors.circle, in: Circle())
+                .padding(.top, 3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(Times.long(day))\(ribbon.map { ", \($0.tag)" } ?? "")")
+        .accessibilityAddTraits(day == picked ? .isSelected : [])
+    }
+
+    /// Today has a red circle and the day you touched a dark one. On a ribbon in its full colour both turn light.
+    private func mark(_ day: Day, _ ribbon: Ribbon?) -> (number: Color, circle: Color) {
+        guard let ribbon, ribbon.key == lit else {
+            if day == today { return (.white, .brand) }
+            return day == picked ? (.base, .primary) : (.primary, .clear)
+        }
+        let full = ribbon.color.full
+        if day == today { return (full.back, full.words) }
+        // A duty of one day is already marked by its ribbon.
+        let alone = ribbon.starts && ribbon.ends && ribbon.first == ribbon.last
+        return (full.words, day == picked && !alone ? full.words.opacity(0.24) : .clear)
+    }
+}
+
+/// A trip or days off: pale, or in its full colour once touched. Round where it begins and ends, nearly straight where it goes on in another week.
+private struct RibbonView: View {
+    let ribbon: Ribbon
+    let lit: Bool
+
+    var body: some View {
+        let look = lit ? ribbon.color.full : ribbon.color.label
+        let left: CGFloat = ribbon.starts ? 14 : 4, right: CGFloat = ribbon.ends ? 14 : 4
+        Text(ribbon.tag).font(.caption2.weight(.semibold)).foregroundStyle(look.words).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, 3).padding(.bottom, 5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .background(look.back, in: UnevenRoundedRectangle(topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right, style: .continuous))
+            .padding(.leading, ribbon.starts ? 2 : 0).padding(.trailing, ribbon.ends ? 2 : 0)
     }
 }
 

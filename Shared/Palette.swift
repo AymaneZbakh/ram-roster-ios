@@ -21,6 +21,8 @@ extension Color {
     static let amber = pair(0xB87700, 0xD9991C)
     static let violet = pair(0x7A4FC9, 0xA98BEA)
     static let quiet = pair(0xC7C7CC, 0x5A5A5F)
+    /// A flight in the calendar: its ribbon and its letters.
+    static let flightCard = pair(0xFADFE4, 0x471620), flightText = pair(0xA80D27, 0xFF9AA5)
     static let amberCard = pair(0xF8EBD2, 0x3A2A0C)
     static let amberText = pair(0x7A4F00, 0xF2B544)
     static let violetCard = pair(0xEAE2FA, 0x2E2447)
