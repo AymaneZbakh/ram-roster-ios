@@ -26,10 +26,12 @@ struct CrewService {
 
     // MARK: Where it is
 
-    /// Nothing until the service has an address in project.yml. The app then offers no card, and numbers are only added by hand.
+    /// Nothing without an address in project.yml. The app then offers no card, and numbers are only added by hand.
     static var current: CrewService? {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "pretendCrew") { return PretendCrew.shared.service }
+        // The made-up roster of the tests must never reach the real service.
+        if UserDefaults.standard.string(forKey: "rosterURL") != nil { return nil }
         #endif
         guard let address else { return nil }
         return CrewService { job, body in

@@ -17,13 +17,18 @@ The service (`service/worker.js`) sees slots, locked cards, the day each one end
 - After a crew change the lock changes. Each phone moves its card at its next refresh.
 - A colleague can save a number in their own contacts. Nobody can take that back.
 
-## Putting it online (not done)
+## The service online
 
-Needs a Cloudflare account and Wrangler 4.36 or later. In `service/`:
+Online since 31 December 2026 as `roster-crew`, on Cloudflare's free plan, with its database kept in the European Union. The app finds it by `CrewServiceAddress` in `project.yml`. Without that address the app offers no card.
 
-1. `npx wrangler d1 create roster-crew`, then write the id it gives in `wrangler.toml`.
-2. `npx wrangler d1 execute roster-crew --remote --file schema.sql`
-3. `npx wrangler deploy`
-4. Write the address it gives in `project.yml` as `CrewServiceAddress`. When there is a page to get the app, write it as `InvitationAddress`.
+After a change to `worker.js`, in `service/`, with Wrangler 4.36 or later:
 
-Until step 4 the app offers no card and says nothing about sharing. Check of the service: `node --test service/test.mjs`.
+1. `node --test test.mjs`
+2. `npx wrangler login`
+3. Write the id that `npx wrangler d1 list` shows in `wrangler.toml`, without committing it.
+4. `npx wrangler deploy`
+5. `npx wrangler logout`
+
+From nothing, also `npx wrangler d1 create roster-crew --jurisdiction eu` and `npx wrangler d1 execute roster-crew --remote --file schema.sql` before step 4.
+
+`InvitationAddress` stays empty until there is a page where colleagues can get the app.

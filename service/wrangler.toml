@@ -1,4 +1,4 @@
-# Settings of the online service. Nothing is online until someone runs the steps in docs/crew-contacts.md.
+# Settings of the online service. The steps are in docs/crew-contacts.md.
 name = "roster-crew"
 main = "worker.js"
 compatibility_date = "2026-12-01"
@@ -6,7 +6,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "roster-crew"
-database_id = "filled in when the database is made"
+database_id = "see: npx wrangler d1 list"
 
 [triggers]
 crons = ["17 * * * *"]
