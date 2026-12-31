@@ -148,6 +148,10 @@ final class UsingTheAppTests: AppCase {
         XCTAssertTrue(pass.waitForExistence(timeout: 20))
         // The aircraft is the registration, not the type.
         for words in ["Tomorrow, AT 760", "in 14 h", "Casablanca", "CNROA", "Day off"] { see(words) }
+        // The numbers of the month stand between the red card and the roster.
+        let hours = anything("40:46").frame, first = anything("Day off").frame
+        XCTAssertGreaterThan(hours.minY, pass.frame.maxY, "The month is not under the red card")
+        XCTAssertLessThan(hours.maxY, first.minY, "The month is not above the roster")
         sleep(1)
         picture("02 roster")
         // The arrow turns into a check mark, then comes back.

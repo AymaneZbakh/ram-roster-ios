@@ -22,8 +22,9 @@ struct RosterPage: View {
                             }
                             NewsCard(now: now, times: times) { open(.changes) }
                         }
-                        plan(roster, today)
                         total(roster)
+                        plan(roster, today)
+                        more
                     } else {
                         ProgressView("Getting your roster").frame(maxWidth: .infinity).padding(.top, 160)
                     }
@@ -68,12 +69,16 @@ struct RosterPage: View {
             tile("Flights", "\(totals.flights)")
             tile("Days free", "\(totals.free)")
         }
+    }
+
+    /// Below the roster, so the next days stay in sight when the app opens.
+    @ViewBuilder private var more: some View {
         Card {
             link("Hours and limits", "gauge.with.dots.needle.50percent") { open(.hours) }
             Line()
             link("Flying with", "person.2") { open(.colleagues) }
         }
-        .padding(.top, 12)
+        .padding(.top, 16)
         if let checked = store.checked {
             Text("Updated \(ago(checked, from: Now.date))").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 16)
         }
