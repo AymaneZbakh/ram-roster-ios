@@ -575,9 +575,12 @@ final class PadTests: AppCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         portal("reset")
         start(madeUpDay)
-        let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -5, dy: -5))
-        corner.press(forDuration: 0.4, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)), withVelocity: .slow, thenHoldForDuration: 0.5)
-        sleep(3)
+        // iPadOS shows a small handle in the corner. It has to be caught exactly.
+        for inset in [10.0, 14, 7, 3] where app.windows.firstMatch.frame.width > 700 {
+            let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -inset, dy: -inset))
+            corner.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)), withVelocity: .default, thenHoldForDuration: 0.3)
+            sleep(3)
+        }
         picture("58 iPad narrow window")
         try XCTSkipIf(app.windows.firstMatch.frame.width > 700, "iPadOS did not make the window smaller")
         XCTAssertTrue(app.buttons["boarding pass"].exists)

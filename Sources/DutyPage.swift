@@ -172,14 +172,18 @@ struct DutyPage: View {
         let codes = airports(duty), weather = self.weather.isEmpty ? Weather.kept(codes.compactMap(Airports.icao)) : self.weather
         let places = codes.filter { weather[Airports.icao($0) ?? ""] != nil }
         if !places.isEmpty {
-            Heading(title: "Weather now")
-            Card {
-                ForEach(places, id: \.self) { code in
-                    if let metar = weather[Airports.icao(code) ?? ""] { WeatherLine(code: code, metar: metar) }
-                    if code != places.last { Line() }
+            VStack(alignment: .leading, spacing: 0) {
+                Heading(title: "Weather now")
+                Card {
+                    ForEach(places, id: \.self) { code in
+                        if let metar = weather[Airports.icao(code) ?? ""] { WeatherLine(code: code, metar: metar) }
+                        if code != places.last { Line() }
+                    }
                 }
+                Text("From aviationweather.gov").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 8)
             }
-            Text("From aviationweather.gov").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 8)
+            // Only once the crew has made room for it, or else the two lie over each other for a moment.
+            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.25)), removal: .identity))
         }
         let groups = crews(duty)
         if groups.isEmpty, duty.kind == .standby || duty.kind == .training {
