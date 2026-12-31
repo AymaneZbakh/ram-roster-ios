@@ -175,7 +175,12 @@ struct TopBar: View {
             if isPad { Spacer(minLength: 0) }
             HStack(spacing: 0) {
                 arrow("chevron.left", "Previous month", -1)
-                Text(Times.title(month)).font(.headline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                // "Dec 2026" where the whole name has no room, as in a narrow window on an iPad.
+                ViewThatFits(in: .horizontal) {
+                    Text(Times.title(month))
+                    Text(Times.brief(month)).minimumScaleFactor(0.6).accessibilityLabel(Times.title(month))
+                }
+                    .font(.headline).lineLimit(1).frame(maxWidth: .infinity)
                     .contentTransition(.numericText())
                     .contentShape(Rectangle())
                     .onTapGesture { withAnimation(.snappy) { month = Month(times.day(Now.date)) } }

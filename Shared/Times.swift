@@ -110,6 +110,8 @@ struct Times: Equatable {
     static func named(_ day: Day) -> String { write(day.noon, "EEEE d MMMM", .gmt) }
     /// "December 2026"
     static func title(_ month: Month) -> String { write(month.first.noon, "MMMM yyyy", .gmt) }
+    /// "Dec 2026"
+    static func brief(_ month: Month) -> String { write(month.first.noon, "MMM yyyy", .gmt) }
 
     private static let lock = NSLock()
     private static var writers: [String: DateFormatter] = [:]
