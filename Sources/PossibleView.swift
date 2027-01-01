@@ -75,7 +75,9 @@ struct PossibleView: View {
                 .row()
                 .accessibilityElement(children: .combine)
             }
-            .buttonStyle(.plain).disabled(people.isEmpty)
+            .buttonStyle(.plain)
+            // Not switched off while there is no crew: that would grey out a flight which is just as possible.
+            .allowsHitTesting(!people.isEmpty)
             .accessibilityValue(people.isEmpty ? "" : isOpen ? "Open" : "Closed")
             if isOpen {
                 ForEach(people) { seat in
