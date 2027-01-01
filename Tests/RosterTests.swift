@@ -718,38 +718,58 @@ final class PortalTests: XCTestCase {
         XCTAssertEqual(state["tries"] as? Int, 1, "The reports must use the open session")
     }
 
-    /// Flights and crews as the page gets them: asked for once, several crews at a time, and the flights still there after a restart.
-    @MainActor func testTheFlightsAreKeptAndTheNamesAreNot() async throws {
+    /// Flights and crews as the page gets them: asked for once, still there when the app opens again, then asked for anew, and gone after the reserve.
+    @MainActor func testThePossibleFlightsAreKeptUntilTheReserveIsOver() async throws {
         _ = try await control("reset")
         let portal = Portal(site: site), login = Login(user: "sami", password: good)
         let roster = try await portal.fetch(login)
         let reserve = try XCTUnwrap(roster.duties.last { $0.kind == .standby }), reach = Reach(roster, flights: roster.flights), key = PossibleFlights.key(reserve)
-        let possible = PossibleFlights(), before = reserve.start.addingTimeInterval(-3600)
+        let before = reserve.start.addingTimeInterval(-3600)
+        func reports() async throws -> Int? { try await control("mode=ok")["reports"] as? Int }
+        let possible = PossibleFlights { before }
         possible.clear()
         defer { possible.clear() }
         // The look ahead and the page at the same moment share one request.
         async let ahead = possible.prepare(reserve, portal, login)
-        await possible.look(reserve, reach, portal, login, now: before)
+        await possible.look(reserve, reach, portal, login)
         let trouble = await ahead
         XCTAssertNil(trouble)
         XCTAssertNil(possible.problems[key])
         let look = try XCTUnwrap(possible.looks[key]), mine = reach.flights(look.flights, for: reserve, now: before)
         XCTAssertEqual(mine.map { look.crews[$0.id]?.seats.count }, [2, 3, 1, 0])
         XCTAssertEqual(mine.filter { look.crews[$0.id].map(reach.misses) == true }.map(\.number), ["401"], "Only the flight with a crew but no FO. The one without any crew is not known")
-        let first = try await control("mode=ok")
-        XCTAssertEqual([first["reports"] as? Int, first["tries"] as? Int], [5, 1], "One timetable and four crews, with one sign-in")
+        let tries = try await control("mode=ok")["tries"] as? Int
+        XCTAssertEqual(tries, 1, "One sign-in")
+        var asked = try await reports()
+        XCTAssertEqual(asked, 5, "One timetable and four crews")
 
-        // Again at once: nothing is asked for.
-        await possible.look(reserve, reach, portal, login, now: before)
-        let second = try await control("mode=ok")
-        XCTAssertEqual(second["reports"] as? Int, 5)
+        // Again at once: nothing is asked for, except by hand.
+        await possible.look(reserve, reach, portal, login)
+        asked = try await reports()
+        XCTAssertEqual(asked, 5)
+        await possible.look(reserve, reach, portal, login, again: true)
+        asked = try await reports()
+        XCTAssertEqual(asked, 10)
 
-        let later = PossibleFlights()
-        XCTAssertEqual(later.looks[key]?.flights, look.flights)
-        XCTAssertEqual(later.looks[key]?.crews.isEmpty, true)
-        let file = try String(contentsOf: URL.applicationSupportDirectory.appending(path: "Roster/\(PossibleFlights.file)"), encoding: .utf8).lowercased()
-        XCTAssertTrue(file.contains("rak"))
-        for name in ["chraibi", "berrada", "7011", "sefrioui"] { XCTAssertFalse(file.contains(name), "\(name) was written to a file") }
+        // The app is closed and opened again. The results are there, also while RAM does not answer, and then they are asked for anew.
+        let later = PossibleFlights { before.addingTimeInterval(60) }
+        func seats(_ one: PossibleFlights) -> [Int?] { mine.map { one.looks[key]?.crews[$0.id]?.seats.count } }
+        XCTAssertEqual(seats(later), [2, 3, 1, 0])
+        await later.look(reserve, reach, Portal(site: Site(roster: URL(string: "http://localhost:1/access/rs/crew/roster/v1")!, login: site.login)), login)
+        XCTAssertNotNil(later.problems[key])
+        XCTAssertEqual(seats(later), [2, 3, 1, 0])
+        await later.look(reserve, reach, portal, login)
+        XCTAssertNil(later.problems[key])
+        XCTAssertEqual(later.busy[key], 0)
+        asked = try await reports()
+        XCTAssertEqual(asked, 15)
+
+        // Once the last flight can have left, no name stays on the phone.
+        let file = URL.applicationSupportDirectory.appending(path: "Roster/\(PossibleFlights.file)")
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).lowercased().contains("chraibi"))
+        let over = PossibleFlights { reserve.end.addingTimeInterval(Reach.after + 1) }
+        XCTAssertTrue(over.looks.isEmpty)
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).lowercased().contains("chraibi"))
     }
 
     func testAWrongPasswordIsSentOnce() async throws {

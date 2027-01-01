@@ -327,6 +327,27 @@ final class UsingTheAppTests: AppCase {
         for words in ["CMN → MAD", "CMN → GVA"] { XCTAssertFalse(anything(words).exists, words) }
         sleep(1)
         picture("29c reserve, without FO")
+        app.buttons["All"].tap()
+        let refresh = app.buttons["Refresh flights"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !refresh.isHittable { app.swipeDown(velocity: .slow) }
+        let before = portal("mode=ok")["reports"] as? Int ?? 0
+        refresh.tap()
+        sleep(4)
+        XCTAssertEqual(portal("mode=ok")["reports"] as? Int, before + 5, "One timetable and four crews")
+        let friend = anything("Hicham Sefrioui"), title = app.staticTexts["Possible flights"]
+        XCTAssertLessThan(friend.frame.minY, title.frame.minY, "The people on reserve come first")
+
+        // Closed and opened again without an answer from RAM: the last results are still there.
+        portal("mode=down")
+        app.terminate()
+        app.launchArguments = usual + madeUpDay
+        app.launch()
+        XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
+        open("Reserve 3")
+        for words in ["FO Berrada Adam", "No FO listed", "RAM's site is not available right now"] { see(words, 20) }
+        picture("29d reserve, opened again")
+        portal("mode=ok")
         close()
         open("Simulator")
         for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "CDB"] { see(words) }

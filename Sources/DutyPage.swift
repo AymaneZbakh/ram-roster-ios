@@ -170,7 +170,10 @@ struct DutyPage: View {
                 .padding(18)
             }
         }
-        if duty.kind == .standby, duty.end.addingTimeInterval(Reach.after) > Now.date { PossibleView(duty: duty, times: times) }
+        if duty.kind == .standby {
+            people(duty)
+            if duty.end.addingTimeInterval(Reach.after) > Now.date { PossibleView(duty: duty, times: times) }
+        }
         let codes = airports(duty), weather = self.weather.isEmpty ? Weather.kept(codes.compactMap(Airports.icao)) : self.weather
         let places = codes.filter { weather[Airports.icao($0) ?? ""] != nil }
         if !places.isEmpty {
@@ -186,6 +189,10 @@ struct DutyPage: View {
             // Only once the crew has made room for it, or else the two lie over each other for a moment.
             .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.25)), removal: .identity))
         }
+        if duty.kind != .standby { people(duty) }
+    }
+
+    @ViewBuilder private func people(_ duty: Duty) -> some View {
         let groups = crews(duty)
         if groups.isEmpty, duty.kind == .standby || duty.kind == .training {
             Text("RAM's roster names nobody else for this \(duty.kind == .standby ? "reserve" : "session").").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)

@@ -197,12 +197,15 @@ enum Disk {
         if case .refused? = await possible.prepare(duty, portal, login) { refuse(login) }
     }
 
-    func lookForFlights(_ duty: Duty) async {
+    /// Whether RAM answered.
+    func lookForFlights(_ duty: Duty, again: Bool = false) async -> Bool {
         // Never while the roster is being fetched: both could send the password at the same time.
         while checking, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
-        guard let login, !login.refused, problem != .needsYou, !Task.isCancelled else { return }
-        await possible.look(duty, reach, portal, login)
-        if case .refused? = possible.problems[PossibleFlights.key(duty)] { refuse(login) }
+        guard let login, !login.refused, problem != .needsYou, !Task.isCancelled else { return false }
+        await possible.look(duty, reach, portal, login, again: again)
+        let trouble = possible.problems[PossibleFlights.key(duty)]
+        if case .refused? = trouble { refuse(login) }
+        return trouble == nil
     }
 
     private func end(_ kind: Outcome.Kind) { outcome = Outcome(kind: kind, number: outcome.number + 1) }

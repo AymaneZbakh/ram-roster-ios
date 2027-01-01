@@ -7,17 +7,28 @@ struct PossibleView: View {
     let duty: Duty
     let times: Times
     @State private var open: String?
-    @State private var asking = false
+    /// A tap on refresh has not been answered yet.
+    @State private var waiting = false
     @State private var onlyMissing = false
+    /// Goes up with every tap on refresh.
+    @State private var taps = 0
+    @State private var answered = 0
+    @State private var mark: RefreshIcon.Mark?
 
     var body: some View {
-        let reach = store.reach, key = PossibleFlights.key(duty), look = store.possible.looks[key], problem = store.possible.problems[key]
+        let reach = store.reach, key = PossibleFlights.key(duty), look = store.possible.looks[key], problem = store.possible.problems[key] ?? (store.problem == .needsYou ? .needsYou : nil)
         let all = reach.flights(look?.flights ?? [], for: duty, now: Now.date), known = all.filter { look?.crews[$0.id] != nil }.count
+        let asking = waiting || store.possible.busy[key, default: 0] > 0
         let canMiss = !reach.seat.isEmpty && !reach.isCabin
         let flights = canMiss && onlyMissing ? all.filter { look?.crews[$0.id].map(reach.misses) ?? false } : all
         VStack(alignment: .leading, spacing: 0) {
             Heading(title: "Possible flights", note: reach.words.isEmpty ? "" : "For you: \(reach.words)") {
-                if asking { ProgressView().accessibilityLabel("Looking for flights") }
+                Button { taps += 1 } label: {
+                    RefreshIcon(busy: asking, mark: mark).frame(width: 21, height: 21).frame(width: 44, height: 44).contentShape(Circle())
+                }
+                .buttonStyle(.plain).disabled(asking).padding(.vertical, -12)
+                .accessibilityLabel(asking ? "Refreshing flights" : "Refresh flights")
+                .accessibilityValue(mark == .check ? "Up to date" : mark == .cross ? "Not refreshed" : "")
             }
             if canMiss, !all.isEmpty {
                 GlassSwitch(options: [false, true], selection: $onlyMissing) { $0 ? "Without \(reach.seat)" : "All" }.accessibilityLabel("Flights to show").padding(.bottom, 12)
@@ -32,8 +43,7 @@ struct PossibleView: View {
             }
             Group {
                 if let problem {
-                    Text(words(problem))
-                    if problem != .needsYou { Button("Try again") { Task { await ask() } }.font(.footnote.weight(.semibold)).padding(.top, 6).disabled(asking) }
+                    Text(words(problem) + (look.map { " These results are from \(stamp($0.at))." } ?? ""))
                 } else if look == nil {
                     Text(asking ? "Looking for flights…" : "The flights are not loaded yet.")
                 } else if known < all.count, asking, !reach.seat.isEmpty {
@@ -43,24 +53,44 @@ struct PossibleView: View {
                 } else if flights.isEmpty {
                     Text("RAM's timetable shows no flight for you in these hours.")
                 } else {
-                    Text("You could be called for these, up to 1 h 45 after your reserve. It is not a prediction.")
+                    Text("You could be called for these, up to 1 h 45 after your reserve. It is not a prediction." + (look.map { " Updated \(stamp($0.at))." } ?? ""))
                 }
             }
             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 10)
         }
         .sensoryFeedback(.selection, trigger: open)
-        .task(id: phase == .active ? key : "") { if phase == .active { await ask() } }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .task(id: phase == .active ? "\(key) \(taps)" : "") {
+            // While the page is open it looks by itself. Only what has become old is asked for.
+            while phase == .active, !Task.isCancelled {
+                await ask()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
 
     private func ask() async {
-        asking = true
-        await store.lookForFlights(duty)
-        asking = false
+        let byHand = taps != answered, tap = taps
+        if byHand { (waiting, mark) = (true, nil) }
+        let worked = await store.lookForFlights(duty, again: byHand)
+        // A newer look has taken over, or the page was left.
+        guard !Task.isCancelled else { return }
+        (waiting, answered) = (false, tap)
+        guard byHand else { return }
+        mark = worked ? .check : .cross
+        try? await Task.sleep(for: .seconds(2))
+        mark = nil
+    }
+
+    private func stamp(_ date: Date) -> String {
+        let day = Day(date, times.zone)
+        return (day == Day(Now.date, times.zone) ? "" : "\(Times.short(day)), ") + times.time(date)
     }
 
     private func words(_ problem: PortalError) -> String {
         switch problem {
         case .offline, .slow: "No answer from RAM. Check your connection."
+        case .unavailable: "RAM's site is not available right now."
         case .needsYou, .signedOut, .refused: "RAM asks you to sign in again. Refresh your roster first."
         default: "RAM's reports could not be read (step \(store.possible.step) of 3)."
         }

@@ -15,7 +15,7 @@ struct OpenFlight: Hashable, Identifiable, Codable {
 }
 
 /// Somebody already on such a flight, with whatever else RAM writes next to the name.
-struct Seat: Hashable, Identifiable {
+struct Seat: Hashable, Identifiable, Codable {
     var mate: Mate
     var tag = ""
     var id: String { mate.id }
@@ -183,10 +183,10 @@ private extension Day {
 
 // MARK: Keeping what was found
 
-/// The flights a reserve could be called for. The flights are kept on the phone, so they are there at once the next time.
-/// The names of colleagues stay in memory only and are never written to a file.
+/// The flights a reserve could be called for and their crews. They are kept on the phone like the roster itself, so the last
+/// results are there at once when the app opens again, and are deleted when the reserve is over. They never leave the phone.
 @MainActor @Observable final class PossibleFlights {
-    struct Crew {
+    struct Crew: Codable {
         /// Pilots for a pilot, cabin crew for cabin crew.
         var seats: [Seat]
         /// RAM names nobody at all on this flight.
@@ -198,32 +198,57 @@ private extension Day {
         var flights: [OpenFlight]
         var crews: [String: Crew] = [:]
         var at: Date
+        /// The last moment a flight of this reserve can leave.
+        var until: Date
     }
 
     private struct Kept: Codable {
-        struct List: Codable { var flights: [OpenFlight], at: Date }
+        /// The last two are not there in a file of the version before.
+        struct List: Codable { var flights: [OpenFlight], at: Date, crews: [String: Crew]?, until: Date? }
         var forms: [ReportForm]
         var lists: [String: List]
     }
 
     private(set) var looks: [String: Look] = [:]
     private(set) var problems: [String: PortalError] = [:]
+    /// How many requests are under way for a reserve, for the turning arrow.
+    private(set) var busy: [String: Int] = [:]
     /// Where the last look stopped, for the message: 1 the forms, 2 the flights, 3 a crew.
     private(set) var step = 0
     @ObservationIgnored private var forms: [ReportForm] = []
     @ObservationIgnored private var loading: [String: Task<Void, Error>] = [:]
     @ObservationIgnored private var round = 0
+    /// What was found before the app was opened is shown, and asked for again.
+    private let opened: Date
+    private let clock: () -> Date
 
     static let file = "possible.json"
     /// After this many seconds a list or a crew is asked for again. Until the answer comes, the old one stays on the screen.
-    static let fresh: TimeInterval = 1800
+    static let fresh: TimeInterval = 900
     /// As many crews at a time as a browser would ask for.
     static let atOnce = 6
 
-    init() {
+    init(clock: @escaping () -> Date = { Now.date }) {
+        self.clock = clock
+        opened = clock()
         guard let kept: Kept = Disk.read(Self.file) else { return }
         forms = kept.forms
-        looks = kept.lists.filter { Now.date.timeIntervalSince($0.value.at) < 2 * 86400 }.mapValues { Look(flights: $0.flights, at: $0.at) }
+        looks = kept.lists.compactMapValues { list in
+            guard let until = list.until, until > opened else { return nil }
+            return Look(flights: list.flights, crews: list.crews ?? [:], at: list.at, until: until)
+        }
+        // The names of a reserve that is over do not stay on the phone.
+        if looks.count < kept.lists.count { save() }
+    }
+
+    private func save() {
+        let lists = looks.filter { $0.value.until > clock() }.mapValues { Kept.List(flights: $0.flights, at: $0.at, crews: $0.crews, until: $0.until) }
+        Disk.save(Kept(forms: forms, lists: lists), Self.file)
+    }
+
+    private func isOld(_ at: Date?, after seconds: TimeInterval = PossibleFlights.fresh) -> Bool {
+        guard let at else { return true }
+        return at < opened || clock().timeIntervalSince(at) > seconds
     }
 
     static func key(_ duty: Duty) -> String { "\(duty.id) \(duty.start.timeIntervalSince1970) \(duty.end.timeIntervalSince1970)" }
@@ -237,18 +262,19 @@ private extension Day {
 
     /// Only the flights, ahead of time, so that the page opens with them. One request every few hours at most.
     func prepare(_ duty: Duty, _ portal: Portal, _ login: Login) async -> PortalError? {
-        if let at = looks[Self.key(duty)]?.at, Now.date.timeIntervalSince(at) < 6 * 3600 { return nil }
+        guard isOld(looks[Self.key(duty)]?.at, after: 6 * 3600) else { return nil }
         do { try await load(duty, portal, login); return nil } catch { return error as? PortalError }
     }
 
-    /// The flights, then their crews. The crews stop when the page closes.
-    func look(_ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login, now: Date = Now.date) async {
+    /// The flights, then their crews. The crews stop when the page closes. What was found before stays until the new answer is there.
+    /// With `again`, everything is asked for, however new it is.
+    func look(_ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login, again: Bool = false) async {
         let key = Self.key(duty), round = self.round
         do {
-            if Now.date.timeIntervalSince(looks[key]?.at ?? .distantPast) > Self.fresh { try await load(duty, portal, login) }
+            if again || isOld(looks[key]?.at) { try await load(duty, portal, login) }
             guard round == self.round, !Task.isCancelled else { return }
             step = 3
-            if !reach.seat.isEmpty { try await crews(key, duty, reach, portal, login, now) }
+            if !reach.seat.isEmpty { try await crews(key, duty, reach, portal, login, again) }
             guard round == self.round, !Task.isCancelled else { return }
             problems[key] = nil
         } catch {
@@ -263,7 +289,11 @@ private extension Day {
         if let running = loading[key] { return try await running.value }
         let task = Task { try await self.timetable(key, duty, portal, login) }
         loading[key] = task
-        defer { if loading[key] == task { loading[key] = nil } }
+        busy[key, default: 0] += 1
+        defer {
+            busy[key, default: 1] -= 1
+            if loading[key] == task { loading[key] = nil }
+        }
         try await task.value
     }
 
@@ -292,20 +322,24 @@ private extension Day {
             }
         }
         guard round == self.round else { throw CancellationError() }
-        looks[key] = Look(flights: flights, crews: looks[key]?.crews ?? [:], at: Now.date)
-        Disk.save(Kept(forms: forms, lists: looks.mapValues { Kept.List(flights: $0.flights, at: $0.at) }), Self.file)
+        let there = Set(flights.map(\.id)), crews = (looks[key]?.crews ?? [:]).filter { there.contains($0.key) }
+        looks[key] = Look(flights: flights, crews: crews, at: clock(), until: duty.end.addingTimeInterval(Reach.after))
+        save()
     }
 
-    private func crews(_ key: String, _ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login, _ now: Date) async throws {
+    private func crews(_ key: String, _ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login, _ again: Bool) async throws {
         let round = self.round
         let known = looks[key]?.crews ?? [:]
-        var left = ArraySlice(reach.flights(looks[key]?.flights ?? [], for: duty, now: now).filter { now.timeIntervalSince(known[$0.id]?.at ?? .distantPast) > Self.fresh })
+        var left = ArraySlice(reach.flights(looks[key]?.flights ?? [], for: duty, now: clock()).filter { again || isOld(known[$0.id]?.at) })
         func keep(_ found: [String: [Seat]]) {
             guard round == self.round, var look = looks[key] else { return }
-            for (id, crew) in found { look.crews[id] = Crew(seats: reach.colleagues(crew), isUnknown: crew.isEmpty, at: now) }
+            for (id, crew) in found { look.crews[id] = Crew(seats: reach.colleagues(crew), isUnknown: crew.isEmpty, at: clock()) }
             looks[key] = look
+            save()
         }
         guard let first = left.popFirst() else { return }
+        busy[key, default: 0] += 1
+        defer { busy[key, default: 1] -= 1 }
         if self.forms.isEmpty { self.forms = try await portal.reportForms(login) }
         let forms = self.forms
         var problem: PortalError?, found: [String: [Seat]] = [:], running = 0
