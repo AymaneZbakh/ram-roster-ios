@@ -55,12 +55,12 @@ jobs:
         run: |
           set -o pipefail
           python3 .github/portal.py 2026-12-14 & PORTAL=$!
-          case "${{ inputs.what }}" in screens) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests;; card) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests/testTheRedCardIsAlive;; crew) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests/testTheNumbersOfTheCrew;; watch) ONLY=-only-testing:RAMRosterUITests/LiveWatchTests;; ipad) ONLY=-only-testing:RAMRosterUITests/PadTests;; widget) ONLY=-only-testing:RAMRosterUITests/WidgetTests;; *) ONLY="-only-testing:RAMRosterUITests -skip-testing:RAMRosterUITests/WidgetTests";; esac
+          case "${{ inputs.what }}" in screens) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests;; card) ONLY=-only-testing:RAMRosterUITests/UsingTheAppTests/testTheRedCardIsAlive;; crew) ONLY="-only-testing:RAMRosterUITests/UsingTheAppTests/testTheNumbersOfTheCrew -test-iterations 3";; watch) ONLY=-only-testing:RAMRosterUITests/LiveWatchTests;; ipad) ONLY=-only-testing:RAMRosterUITests/PadTests;; widget) ONLY=-only-testing:RAMRosterUITests/WidgetTests;; *) ONLY="-only-testing:RAMRosterUITests -skip-testing:RAMRosterUITests/WidgetTests";; esac
           xcodebuild test-without-building -project RAMRoster.xcodeproj -scheme RAMRoster $ONLY -destination "id=$SIM" -derivedDataPath build -resultBundlePath use.xcresult 2>&1 | tee use.log | grep -E "error:|Test Case.*(passed|failed)|Executed" || { tail -60 use.log; exit 1; }
           kill $PORTAL
       - name: What the app says about its pages
-        if: always() && inputs.what == 'crew'
-        run: xcrun simctl spawn "$SIM" log show --last 15m --style compact --predicate 'process == "RAMRoster" AND (eventMessage CONTAINS "PAGES" OR eventMessage CONTAINS[c] "presentation" OR eventMessage CONTAINS[c] "to present" OR eventMessage CONTAINS[c] "hang")' | cut -c1-260 | tail -150
+        if: always() && (inputs.what == 'crew' || inputs.what == 'screens')
+        run: xcrun simctl spawn "$SIM" log show --last 30m --style compact --predicate 'process == "RAMRoster" AND (eventMessage BEGINSWITH "PAGES" OR eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "already presenting")' | cut -c1-200 | tail -400
       - name: Keep what the simulated iPhone says about the widgets
         if: always() && (inputs.what == 'widget' || inputs.what == 'everything')
         run: |

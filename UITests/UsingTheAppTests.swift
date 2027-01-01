@@ -328,6 +328,8 @@ final class UsingTheAppTests: AppCase {
         app.buttons["Add the number myself"].tap()
         let typed = app.textFields["Phone number"]
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        // The keyboard comes by itself. A very slow test Mac can lose it again, then the field is touched.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { typed.tap() }
         typed.typeText("0600000003")
         press("Save the number")
         see("+212 6 00 00 00 03")
