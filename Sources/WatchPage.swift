@@ -82,10 +82,13 @@ struct WatchPage: View {
 
     /// Alerts still come without Live watch, only later, so iOS is asked for them either way.
     private func later() {
-        offered = true
         liveWatch = false
         dismiss()
-        Task { _ = await Alerts.ask() }
+        Task {
+            _ = await Alerts.ask()
+            // Only now: the next page must not open under the question of iOS.
+            offered = true
+        }
     }
 }
 

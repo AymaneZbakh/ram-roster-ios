@@ -47,6 +47,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .roster
     @State private var sheet: Sheet?
+    /// The same, until that page has left the screen. iOS can lose a page that is asked for while another one still closes.
+    @State private var onScreen: Sheet?
     /// The duty chosen for the right of an iPad.
     @State private var chosen: String?
     @Environment(\.horizontalSizeClass) private var width
@@ -95,20 +97,15 @@ struct RootView: View {
             }
         }
         .onChange(of: [liveWatch ? liveMinutes : 0, store.login == nil ? 0 : 1]) { watch() }
-        .task(id: store.login != nil && store.roster != nil && !offered) {
-            guard store.login != nil, store.roster != nil, !offered else { return }
-            // The roster first, for a moment. Then the offer, once nothing else is open.
-            repeat { try? await Task.sleep(for: .seconds(1)) } while sheet != nil && !Task.isCancelled
-            if !Task.isCancelled { sheet = .watch }
+        .task(id: offer) {
+            guard let offer else { return }
+            // The roster first, for a moment. Then the offer, once no other page is on the screen.
+            repeat { try? await Task.sleep(for: .seconds(1)) } while (sheet ?? onScreen) != nil && !Task.isCancelled
+            if !Task.isCancelled { sheet = offer; note("offers \(offer)") }
         }
-        .task(id: canOfferCard) {
-            NSLog("PAGES may offer the card: \(canOfferCard)")
-            guard canOfferCard else { return }
-            repeat { try? await Task.sleep(for: .seconds(1)); NSLog("PAGES waits, open: \(String(describing: sheet))") } while sheet != nil && !Task.isCancelled
-            if !Task.isCancelled { sheet = .card; NSLog("PAGES asks for the card") }
-        }
-        .onChange(of: sheet) { old, new in NSLog("PAGES from \(String(describing: old)) to \(String(describing: new))") }
-        .onChange(of: phase) { _, new in NSLog("PAGES phase \(new)") }
+        .onChange(of: sheet) { _, new in if let new { onScreen = new } }
+        // Signed out: the pages are gone, and nobody says that they closed.
+        .onChange(of: store.login == nil) { _, out in if out { (sheet, onScreen) = (nil, nil) } }
         .onChange(of: utc) { Task { await store.spread() } }
         .onOpenURL { _ in
             page = .roster
@@ -120,8 +117,27 @@ struct RootView: View {
         if liveWatch, store.login != nil { store.watch.start(every: liveMinutes) } else if store.watch.running || store.watch.denied { store.watch.stop() }
     }
 
-    /// Your contact card is offered once, after the live watch, and only if there is a service to share it.
-    private var canOfferCard: Bool { store.login != nil && store.roster != nil && offered && !cardOffered && CrewService.current != nil }
+    /// What is offered after signing in, one at a time and once: the live watch, then your contact card if there is a service to share it.
+    private var offer: Sheet? {
+        guard store.login != nil, store.roster != nil else { return nil }
+        if !offered { return .watch }
+        return cardOffered || CrewService.current == nil ? nil : .card
+    }
+
+    /// A page has left the screen.
+    private func closed() {
+        note("closed \(onScreen.map { "\($0)" } ?? "nothing")")
+        // Swiped away counts as "Not now".
+        if onScreen == .card { cardOffered = true }
+        onScreen = sheet
+    }
+
+    /// For the tests: when pages open and close, in the log of the simulated iPhone.
+    private func note(_ words: String) {
+        #if DEBUG
+        NSLog("PAGES \(words)")
+        #endif
+    }
 
     /// On an iPad with room for it: the chosen duty, or else the next one.
     private var side: Side? {
@@ -149,7 +165,7 @@ struct RootView: View {
         .sensoryFeedback(.selection, trigger: page)
         .sensoryFeedback(.selection, trigger: chosen)
         .sensoryFeedback(.impact(weight: .light), trigger: sheet) { _, new in new != nil }
-        .sheet(item: $sheet) { sheet in
+        .sheet(item: $sheet, onDismiss: closed) { sheet in
             Group {
                 switch sheet {
                 case .duty(let id): DutyPage(id: id, times: times)

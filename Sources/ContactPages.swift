@@ -292,7 +292,6 @@ struct ColleaguePage: View {
 struct ContactCardPage: View {
     @Environment(RosterStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("cardOffered") private var offered = false
     @State private var phone = ""
     @State private var shares = true
     @State private var whatsApp = true
@@ -339,8 +338,6 @@ struct ContactCardPage: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .onAppear(perform: fill)
-        // Swiped away counts as "Not now".
-        .onDisappear { offered = true }
         .sensoryFeedback(.success, trigger: saves)
     }
 
