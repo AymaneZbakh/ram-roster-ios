@@ -367,6 +367,25 @@ final class UsingTheAppTests: AppCase {
         see("Add your phone number, so your crew can reach you")
     }
 
+    /// The card was filled in on another device of the same person. The app finds it and does not ask again.
+    func testTheCardOfYourOtherDevice() {
+        portal("reset")
+        app.launchArguments = usual + madeUpDay + ["-pretendCrew", "YES", "-pretendCards", "4242=+212600000001", "-fresh", "YES"]
+        app.launch()
+        signIn(Self.password, as: "sami@example.com")
+        answerTheOffer()
+        XCTAssertTrue(app.buttons["boarding pass"].waitForExistence(timeout: 20))
+        // The next page would come after a second.
+        for _ in 0..<5 {
+            sleep(2)
+            XCTAssertFalse(anything("So the crew on your duties can reach you").exists, "Asked for a card that is already there")
+        }
+        notNow()
+        app.tabBars.buttons["Settings"].tap()
+        see("+212 6 00 00 00 01, shared with your crew")
+        picture("77 card of the other device")
+    }
+
     private func person(_ name: String) {
         let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         for _ in 0..<3 where !line.isHittable { app.swipeUp() }

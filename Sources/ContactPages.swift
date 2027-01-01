@@ -111,7 +111,7 @@ struct ColleaguePage: View {
     private func numbers(_ phone: PhoneNumber) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Card {
-                if let card { number("Phone", card.phone) }
+                if let phone = card?.phone { number("Phone", phone) }
                 if let own, own != card?.phone {
                     if card != nil { Line() }
                     number(card == nil ? "Phone" : "Added by you", own)
@@ -349,7 +349,7 @@ struct ContactCardPage: View {
                 .confirmationDialog("Delete your card?", isPresented: $asksToDelete, titleVisibility: .visible) {
                     Button("Delete my card", role: .destructive, action: delete)
                 } message: {
-                    Text("Your crew stops seeing your number at their next refresh. A number they saved in their own contacts stays there. If you filled in a card on another device, delete it there too.")
+                    Text("Your crew stops seeing your number at their next refresh. A number they saved in their own contacts stays there. Roster on your other devices deletes it too.")
                 }
         }
     }
@@ -388,7 +388,7 @@ struct ContactCardPage: View {
 
     private func fill() {
         guard let mine = store.crew.mine else { return }
-        phone = mine.card.phone.shown
+        phone = mine.card.phone?.shown ?? ""
         shares = mine.shares
         whatsApp = mine.card.whatsApp
     }

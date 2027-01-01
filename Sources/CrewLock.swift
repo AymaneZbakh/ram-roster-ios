@@ -63,11 +63,14 @@ struct PhoneNumber: Codable, Hashable {
 struct ContactCard: Codable, Hashable {
     /// The crew number, to find the person in the crew list.
     var crew: String
-    var phone: PhoneNumber
+    /// None: no longer shared. The crew and the person's other devices learn that from it.
+    var phone: PhoneNumber?
     var email: String
     var whatsApp: Bool
     /// When it was filled in, in seconds. The newest one counts.
     var made: Int
+    /// Deleted, not only turned off.
+    var deleted: Bool?
 
     static func isEmail(_ text: String) -> Bool { text.wholeMatch(of: #/[^\s@:?&,;]+@[^\s@:?&,;]+\.[^\s@:?&,;]+/#) != nil }
 }

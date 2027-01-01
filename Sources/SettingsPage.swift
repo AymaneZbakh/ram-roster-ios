@@ -26,7 +26,7 @@ struct SettingsPage: View {
                             // On the button, not on the page: an iPad opens the question next to what it belongs to.
                             .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
                                 Button("Sign out", role: .destructive) { store.signOut() }
-                            } message: { Text(here("The saved roster, the changes, the past flights and the numbers of your crew are removed from this iPhone.") + (store.crew.mine?.shares == true ? " Your crew no longer sees your number." : "")) }
+                            } message: { Text(here("The saved roster, the changes, the past flights and the numbers of your crew are removed from this iPhone.") + (store.crew.mine?.shares == true ? " Your crew no longer sees your number, unless you also use Roster on another device." : "")) }
                     }
                 }
                 if CrewService.current != nil { contactCard }
@@ -114,7 +114,7 @@ struct SettingsPage: View {
     private var cardState: String {
         if store.crew.waits { return "Your last change is sent when you are online" }
         guard let mine = store.crew.mine else { return "Add your phone number, so your crew can reach you" }
-        return mine.card.phone.shown + (mine.shares ? ", shared with your crew" : ", not shared")
+        return (mine.card.phone?.shown ?? "") + (mine.shares ? ", shared with your crew" : ", not shared")
     }
 
     private var watchState: String {

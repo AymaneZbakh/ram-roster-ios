@@ -7,13 +7,16 @@ A person fills in a card once: name and email from the RAM login (locked), phone
 1. For each flight in the next 31 days the phone takes the flight's name and its whole crew list, and works out a lock from them (`Sources/CrewLock.swift`). Everybody on the flight gets the same lock without exchanging anything.
 2. The card is filled up to a fixed length, locked with AES-GCM, and left in the service under a code (the slot).
 3. The others ask for the same slot and open the card. A card is only shown if its crew number is on that very duty.
+4. Your own devices find your card in the same way, also after the app was installed again. The newest one counts. A device takes a card in your name only if it lies under more than half of your duties.
 
-The service (`service/worker.js`) sees slots, locked cards, the day each one ends and, like any website, the internet address of a call, which it does not store. It erases a card the day after the duty. Turning sharing off, deleting the card or signing out removes it at once, or at the next connection.
+The service (`service/worker.js`) sees slots, locked cards, the day each one ends and, like any website, the internet address of a call, which it does not store. It erases a card the day after the duty. Turning sharing off or deleting the card replaces it at once, or at the next connection, by a locked note without number and email. From it your other devices learn to stop too. Signing out removes everything this device left. Another device that is still signed in goes on sharing.
 
 ## Limits to know
 
 - Whoever has a flight's whole crew list can work out its lock. That is the crew, but also RAM's planning. Working it out is slow on purpose, which protects a full crew well and a session of two or three people less.
 - It only works if RAM gives everybody on a flight the same crew list. Not confirmed yet: test with one colleague first.
+- Someone who knows the crew lists of more than half of your duties, such as a colleague on your only duty of the month, could leave a card in your name that your devices take.
+- A card from before the app was installed again cannot be removed, only outdated by a newer one. It is erased the day after the duty.
 - After a crew change the lock changes. Each phone moves its card at its next refresh.
 - A colleague can save a number in their own contacts. Nobody can take that back.
 

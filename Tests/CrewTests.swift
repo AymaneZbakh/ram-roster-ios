@@ -87,7 +87,7 @@ final class CrewTests: XCTestCase {
         a.keep(try card("4242", "0600000001"), shares: true)
         await a.sync(mine, now: evening, byHand: true)
         await b.sync(theirs, now: evening, byHand: true)
-        XCTAssertEqual(b.card(of: sami, now: evening)?.phone.full, "+212600000001")
+        XCTAssertEqual(b.card(of: sami, now: evening)?.phone?.full, "+212600000001")
         XCTAssertNil(a.card(of: youssef, now: evening), "They share nothing")
         XCTAssertNil(a.card(of: sami, now: evening), "Your own card is no colleague's")
         // The service holds one box for each of the two flights, and neither the number nor the crew number is in them.
@@ -127,10 +127,116 @@ final class CrewTests: XCTestCase {
         await net.down(false)
         await a.sync(mine, now: evening)
         XCTAssertFalse(a.waits)
-        left = await net.all.count
-        XCTAssertEqual(left, 0)
+        // What lies there now says that it ended, for the other devices of this person. The number is gone.
+        let cards = try await inside(net, mine)
+        XCTAssertEqual(cards.count, 2)
+        XCTAssertTrue(cards.allSatisfy { $0.phone == nil && $0.email.isEmpty })
         await b.sync(theirs, now: evening, byHand: true)
         XCTAssertNil(b.card(of: sami, now: evening))
+    }
+
+    /// Everything that lies in the service for these shifts, opened.
+    private func inside(_ net: PretendCrew, _ roster: Roster) async throws -> [ContactCard] {
+        let locks = Shift.all(roster, now: evening).map { CrewLock(words: $0.words) }
+        return await net.all.compactMap { left in locks.first { $0.slot == left.slot }?.open(left.box) }
+    }
+
+    /// An iPhone and an iPad of one person, and the phone of a colleague.
+    @MainActor func testYourDevicesShareOneCard() async throws {
+        let net = PretendCrew(), iPhone = phone("a", net), iPad = phone("b", net), colleague = phone("c", net)
+        let mine = try paris(), theirs = try paris("7001")
+        iPad.keep(try card("4242", "0600000001", made: 10), shares: true)
+        await iPad.sync(mine, now: evening, byHand: true)
+
+        // Found, so nobody is asked a second time. Without a connection the app does not know yet.
+        await net.down(true)
+        await iPhone.sync(mine, now: evening)
+        XCTAssertFalse(iPhone.hasLooked)
+        await net.down(false)
+        await iPhone.sync(mine, now: evening)
+        XCTAssertTrue(iPhone.hasLooked)
+        XCTAssertEqual(iPhone.mine?.card, try card("4242", "0600000001", made: 10))
+        XCTAssertEqual(iPhone.mine?.shares, true)
+
+        // Changed on one, also if its clock runs behind.
+        iPhone.keep(try card("4242", "0600000002", made: 5), shares: true)
+        await iPhone.sync(mine, now: evening, byHand: true)
+        await iPad.sync(mine, now: evening, byHand: true)
+        XCTAssertEqual(iPad.mine?.card.phone?.full, "+212600000002")
+        await colleague.sync(theirs, now: evening, byHand: true)
+        XCTAssertEqual(colleague.card(of: sami, now: evening)?.phone?.full, "+212600000002")
+
+        // Turned off on one: off on both, and each keeps the number for later.
+        iPad.keep(try card("4242", "0600000002", made: 20), shares: false)
+        await iPad.sync(mine, now: evening, byHand: true)
+        await colleague.sync(theirs, now: evening, byHand: true)
+        XCTAssertNil(colleague.card(of: sami, now: evening), "The other device still shares, but the newest word counts")
+        await iPhone.sync(mine, now: evening, byHand: true)
+        XCTAssertEqual(iPhone.mine?.shares, false)
+        XCTAssertEqual(iPhone.mine?.card.phone?.full, "+212600000002")
+
+        // On again, then deleted on the other one.
+        iPhone.keep(try card("4242", "0600000002", made: 30), shares: true)
+        await iPhone.sync(mine, now: evening, byHand: true)
+        await iPad.sync(mine, now: evening, byHand: true)
+        XCTAssertEqual(iPad.mine?.shares, true)
+        iPad.removeMine(now: evening)
+        XCTAssertNil(iPad.mine)
+        await iPad.sync(mine, now: evening, byHand: true)
+        await iPhone.sync(mine, now: evening, byHand: true)
+        XCTAssertNil(iPhone.mine)
+        await colleague.sync(theirs, now: evening, byHand: true)
+        XCTAssertNil(colleague.card(of: sami, now: evening))
+        let left = try await inside(net, mine)
+        XCTAssertTrue(left.allSatisfy { $0.phone == nil && $0.email.isEmpty })
+        // It stays deleted, also after the app starts again.
+        let next = CrewBook(files: "test-a") { net.service }
+        await next.sync(mine, now: evening, byHand: true)
+        XCTAssertTrue(next.mine == nil && next.own != nil)
+    }
+
+    /// Installed again: the secret of the cards left before is gone, so they stay there until the day after the duty.
+    @MainActor func testInstalledAgain() async throws {
+        let net = PretendCrew(), before = phone("a", net), after = phone("b", net), colleague = phone("c", net)
+        let mine = try paris(), theirs = try paris("7001")
+        before.keep(try card("4242", "0600000001"), shares: true)
+        await before.sync(mine, now: evening, byHand: true)
+        await after.sync(mine, now: evening)
+        XCTAssertEqual(after.mine?.card.phone?.full, "+212600000001")
+        after.removeMine(now: evening)
+        await after.sync(mine, now: evening, byHand: true)
+        await colleague.sync(theirs, now: evening, byHand: true)
+        XCTAssertNil(colleague.card(of: sami, now: evening), "The old card must not count any more")
+    }
+
+    /// A colleague who shares one flight with you could leave a card in your name there. Your devices do not take it.
+    @MainActor func testACardInYourNameFromSomeoneElse() async throws {
+        let net = PretendCrew(), mine = try paris(), shifts = Shift.all(mine, now: evening)
+        func leave(_ owner: String, _ made: Int, under shifts: [Shift]) async throws {
+            let one = try card("4242", "0600000009", made: made)
+            try await net.service.keep(owner, shifts.map { shift in
+                let lock = CrewLock(words: shift.words)
+                return CrewService.Left(slot: lock.slot, until: Int.max, box: try lock.seal(one))
+            })
+        }
+        XCTAssertEqual(shifts.count, 2)
+        try await leave("x", 50, under: [shifts[0]])
+        try await leave("y", Int(evening.timeIntervalSince1970) + 10 * 86400, under: shifts)
+        let book = phone("a", net)
+        await book.sync(mine, now: evening, byHand: true)
+        XCTAssertTrue(book.hasLooked)
+        XCTAssertNil(book.own)
+    }
+
+    /// Nobody to share with in the next month: there is nothing to look for, and the app may ask.
+    @MainActor func testNoDutyWithOthers() async throws {
+        let net = PretendCrew(), book = phone("a", net)
+        var empty = try paris()
+        empty.duties = []
+        await book.sync(empty, now: evening)
+        XCTAssertTrue(book.hasLooked && book.own == nil)
+        let calls = await net.calls
+        XCTAssertEqual(calls, 0)
     }
 
     @MainActor func testSigningOutTakesTheCardBack() async throws {
@@ -163,7 +269,8 @@ final class CrewTests: XCTestCase {
         c.keep(try card("7001", "0600000001", made: 10), shares: true)
         for book in [b, c] { await book.sync(theirs, now: evening, byHand: true) }
         await a.sync(mine, now: evening, byHand: true)
-        XCTAssertEqual(a.shared.mapValues(\.card.phone.full), ["7001": "+212600000002"])
+        XCTAssertEqual(a.shared["7001"]?.card.phone?.full, "+212600000002")
+        XCTAssertEqual(a.shared.count, 1)
     }
 
     /// The app looks at the roster every minute. The service must not hear from it that often.

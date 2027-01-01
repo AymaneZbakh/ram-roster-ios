@@ -6,7 +6,11 @@ import Observation
     struct Mine: Codable, Equatable { var card: ContactCard; var shares: Bool }
     struct Shared: Codable, Equatable { var card: ContactCard; var until: Date }
 
-    private(set) var mine: Mine?
+    /// Your card, or what is left of it after you deleted it: when that was, without the number. Your other devices need to know.
+    private(set) var own: Mine?
+    var mine: Mine? { own?.card.phone == nil ? nil : own }
+    /// The service has answered since you signed in, so a card from your other device would be here.
+    private(set) var hasLooked: Bool
     /// By crew number. Kept on the phone, so they are there without a connection.
     private(set) var shared: [String: Shared]
     private(set) var added: [String: PhoneNumber]
@@ -20,6 +24,8 @@ import Observation
         var sent: Sent?
         /// Cards may be out there, also after a call that seemed to fail.
         var isOut = false
+        /// A card of yours was found in the service, perhaps from your other device.
+        var isElsewhere: Bool?
         var looked: [String] = []
         var lookedAt = Date.distantPast
         var locks: [String: CrewLock] = [:]
@@ -41,10 +47,12 @@ import Observation
     init(files: String = "crew", service: @escaping () -> CrewService? = { CrewService.current }) {
         self.files = files
         reach = service
-        mine = Disk.read(files + "-mine.json")
+        own = Disk.read(files + "-mine.json")
         shared = Disk.read(files + "-shared.json") ?? [:]
         added = Disk.read(files + "-added.json") ?? [:]
-        notes = Disk.read(files + "-notes.json") ?? Notes()
+        let notes = Disk.read(files + "-notes.json") ?? Notes()
+        hasLooked = notes.lookedAt > .distantPast
+        self.notes = notes
         leftBehind = Disk.read(files + "-left.json") ?? []
     }
 
@@ -67,20 +75,48 @@ import Observation
     // MARK: Your own card
 
     func keep(_ card: ContactCard, shares: Bool) {
-        mine = Mine(card: card, shares: shares)
-        Disk.save(mine, files + "-mine.json")
+        var card = card
+        // Newer than the one before, also if the clock of the other device runs ahead.
+        card.made = max(card.made, (own?.card.made ?? 0) + 1)
+        set(Mine(card: card, shares: shares))
     }
 
-    func removeMine() {
-        mine = nil
-        Disk.remove(files + "-mine.json")
+    func removeMine(now: Date = Now.date) {
+        guard let own else { return }
+        // Never shared: nobody needs to hear of it.
+        guard notes.isOut || notes.isElsewhere == true else { return set(nil) }
+        keep(ContactCard(crew: own.card.crew, phone: nil, email: "", whatsApp: false, made: Int(now.timeIntervalSince1970), deleted: true), shares: false)
+    }
+
+    private func set(_ new: Mine?) {
+        own = new
+        if let new { Disk.save(new, files + "-mine.json") } else { Disk.remove(files + "-mine.json") }
+    }
+
+    /// What lies in the service. After sharing ended: that it did, without the number, as your other device could still share it.
+    private var outside: ContactCard? {
+        guard let own else { return nil }
+        if own.shares { return own.card }
+        guard notes.isOut || notes.isElsewhere == true else { return nil }
+        return ContactCard(crew: own.card.crew, phone: nil, email: "", whatsApp: false, made: own.card.made, deleted: own.card.deleted)
+    }
+
+    /// Something newer from your other device.
+    private func take(_ card: ContactCard) {
+        if card.phone == nil, card.deleted != true, var old = mine {
+            // Only turned off there. The number stays on this device, like on the other one.
+            (old.card.made, old.shares) = (card.made, false)
+            set(old)
+        } else {
+            set(Mine(card: card, shares: card.phone != nil))
+        }
     }
 
     /// Someone signed out. Their cards are taken back from the crew too, now or at the next connection.
     func clear() {
         life += 1
         if notes.isOut { leftBehind.append(notes.owner) }
-        (mine, shared, added, waits, notes) = (nil, [:], [:], false, Notes())
+        (own, shared, added, waits, hasLooked, notes) = (nil, [:], [:], false, false, Notes())
         for name in ["mine", "shared", "added", "notes"] { Disk.remove("\(files)-\(name).json") }
         Disk.save(leftBehind, files + "-left.json")
     }
@@ -124,18 +160,18 @@ import Observation
 
         await send(shifts, service)
         guard life == self.life else { return }
-        await look(shifts, now, service)
+        await look(shifts, roster.crewId, now, service)
         if life == self.life { Disk.save(notes, files + "-notes.json") }
     }
 
     private func send(_ shifts: [Shift], _ service: CrewService) async {
         var wanted: Sent?, cards: [CrewService.Left] = []
-        if let mine, mine.shares {
+        if let card = outside {
             for shift in shifts {
-                guard let lock = notes.locks[shift.words], let box = try? lock.seal(mine.card) else { continue }
+                guard let lock = notes.locks[shift.words], let box = try? lock.seal(card) else { continue }
                 cards.append(CrewService.Left(slot: lock.slot, until: Int(shift.until.timeIntervalSince1970), box: box))
             }
-            if !cards.isEmpty { wanted = Sent(card: mine.card, slots: Dictionary(cards.map { ($0.slot, $0.until) }) { max($0, $1) }) }
+            if !cards.isEmpty { wanted = Sent(card: card, slots: Dictionary(cards.map { ($0.slot, $0.until) }) { max($0, $1) }) }
         }
         guard wanted != notes.sent || (wanted == nil && notes.isOut) else { waits = false; return }
         // Noted before it leaves: the answer can get lost although the cards arrived.
@@ -148,7 +184,7 @@ import Observation
         waits = !done
     }
 
-    private func look(_ shifts: [Shift], _ now: Date, _ service: CrewService) async {
+    private func look(_ shifts: [Shift], _ me: String, _ now: Date, _ service: CrewService) async {
         let slots = shifts.compactMap { notes.locks[$0.words]?.slot }.sorted()
         let byHand = hurry
         guard byHand || slots != notes.looked || abs(now.timeIntervalSince(notes.lookedAt)) > 15 * 60 else { return }
@@ -174,10 +210,37 @@ import Observation
                 new[card.crew] = Shared(card: old.card.made > card.made ? old.card : card, until: max(old.until, shift.until))
             }
         }
+        // The newest card of a person can also say that they stopped sharing.
+        new = new.filter { $0.value.card.phone != nil }
         if new != shared {
             shared = new
             Disk.save(new, files + "-shared.json")
         }
         (notes.looked, notes.lookedAt) = (slots, now)
+        if let card = yours(found, shifts, me, now) {
+            if notes.isElsewhere != true {
+                notes.isElsewhere = true
+                again = true
+            }
+            if card.made > own?.card.made ?? 0 {
+                take(card)
+                // This device leaves it too, so it also reaches duties the other one does not know yet.
+                again = true
+            }
+        }
+        if !hasLooked { hasLooked = true }
+    }
+
+    /// The newest card in your own name, from your other device or from before the app was installed again. It counts only if it
+    /// lies under more than half of your shifts. Your devices know them all. A colleague knows those you share, and could
+    /// otherwise write a number for you.
+    private func yours(_ found: [String: [String]], _ shifts: [Shift], _ me: String, _ now: Date) -> ContactCard? {
+        var places: [ContactCard: Int] = [:]
+        for shift in shifts {
+            guard let lock = notes.locks[shift.words] else { continue }
+            for card in Set((found[lock.slot] ?? []).compactMap { lock.open($0) }) where card.crew == me { places[card, default: 0] += 1 }
+        }
+        let tomorrow = Int(now.timeIntervalSince1970) + 86400
+        return places.filter { $0.value * 2 > shifts.count && $0.key.made < tomorrow }.keys.max { $0.made < $1.made }
     }
 }

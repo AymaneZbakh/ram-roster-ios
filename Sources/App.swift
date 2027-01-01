@@ -117,11 +117,12 @@ struct RootView: View {
         if liveWatch, store.login != nil { store.watch.start(every: liveMinutes) } else if store.watch.running || store.watch.denied { store.watch.stop() }
     }
 
-    /// What is offered after signing in, one at a time and once: the live watch, then your contact card if there is a service to share it.
+    /// What is offered after signing in, one at a time and once: the live watch, then your contact card, if there is a service to share it and no card of yours yet.
     private var offer: Sheet? {
         guard store.login != nil, store.roster != nil else { return nil }
         if !offered { return .watch }
-        return cardOffered || CrewService.current == nil ? nil : .card
+        // Not before the service has answered: the card of your other device may be there.
+        return cardOffered || CrewService.current == nil || !store.crew.hasLooked || store.crew.own != nil ? nil : .card
     }
 
     /// A page has left the screen.
