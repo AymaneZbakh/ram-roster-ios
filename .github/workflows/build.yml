@@ -62,7 +62,7 @@ jobs:
         if: always() && (inputs.what == 'crew' || inputs.what == 'screens')
         run: xcrun simctl spawn "$SIM" log show --last 30m --style compact --predicate 'process == "RAMRoster" AND (eventMessage BEGINSWITH "PAGES" OR eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "already presenting")' | cut -c1-200 | tail -400
       - name: Keep what the simulated iPhone says about the widgets
-        if: always() && (inputs.what == 'widget' || inputs.what == 'everything')
+        if: always() && (inputs.what == 'widget' || inputs.what == 'watch' || inputs.what == 'everything')
         run: |
           mkdir -p shots/logs
           cp ~/Library/Logs/DiagnosticReports/*.ips shots/logs/ 2>/dev/null || true
