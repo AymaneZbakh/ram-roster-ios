@@ -14,6 +14,10 @@ struct Colleague: Identifiable, Hashable {
     var flown = 0
     var id: String { mate.id.isEmpty ? mate.name : mate.id }
 
+    static let positions = ["CDB", "FO", "CC", "CA"]
+    /// The button this person stands under.
+    var group: String { Self.positions.contains(mate.role) ? mate.role : mate.position == "EF" ? "EF" : "Other" }
+
     static func all(_ flights: [Step], me: String, now: Date) -> [Colleague] {
         var found: [String: Colleague] = [:]
         for flight in flights.sorted(by: { $0.start < $1.start }) where !flight.cancelled {

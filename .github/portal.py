@@ -86,6 +86,11 @@ class Portal(Handler):
         if path.path == "/control":
             state.update({k: v[0] for k, v in parse_qs(path.query).items()})
             if state.get("theme") in ("light", "dark"): subprocess.run(["xcrun", "simctl", "ui", os.environ["SIM"], "appearance", state.pop("theme")], timeout=20)
+            # The face of the simulated iPhone: known to it, or just recognised.
+            face = state.pop("face", None)
+            tell = lambda *words: subprocess.run(["xcrun", "simctl", "spawn", os.environ["SIM"], "notifyutil", *words], timeout=20)
+            if face == "enroll": tell("-s", "com.apple.BiometricKit.enrollmentChanged", "1"); tell("-p", "com.apple.BiometricKit.enrollmentChanged")
+            if face == "match": tell("-p", "com.apple.BiometricKit_Sim.pearl.match")
             if path.query == "reset": state.update(version="first", mode="ok", tries=0, looks=0); sessions.clear()
             return self.answer(json.dumps(state), "application/json")
         if path.path == "/home": return self.answer("<h1>Portal</h1>")

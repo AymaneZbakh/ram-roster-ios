@@ -11,6 +11,10 @@ A person fills in a card once: name and email from the RAM login (locked), phone
 
 The service (`service/worker.js`) sees slots, locked cards, the day each one ends and, like any website, the internet address of a call, which it does not store. It erases a card the day after the duty. Turning sharing off or deleting the card replaces it at once, or at the next connection, by a locked note without number and email. From it your other devices learn to stop too. Signing out removes everything this device left. Another device that is still signed in goes on sharing.
 
+## After the flight
+
+The phone that received a number keeps it for about 13 months after the last flight together, as long as the flight in "Flying with". The service does not. A number that is changed or no longer shared reaches the others only while they have a duty together.
+
 ## Limits to know
 
 - Whoever has a flight's whole crew list can work out its lock. That is the crew, but also RAM's planning. Working it out is slow on purpose, which protects a full crew well and a session of two or three people less.

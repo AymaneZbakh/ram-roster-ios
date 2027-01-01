@@ -207,6 +207,14 @@ final class UsingTheAppTests: AppCase {
         picture("05 hours")
         close()
         app.buttons["Flying with"].tap()
+        // One button for each position.
+        see("Youssef Alami")
+        XCTAssertFalse(anything("Nadia Bennis").exists)
+        picture("06a flying with, captains")
+        app.buttons["CA"].tap()
+        see("Karim Tazi")
+        XCTAssertFalse(anything("Youssef Alami").exists)
+        picture("06b flying with, cabin crew")
         app.textFields["Name of a colleague"].tap()
         app.textFields["Name of a colleague"].typeText("ala")
         see("Youssef Alami")
@@ -488,6 +496,33 @@ final class UsingTheAppTests: AppCase {
         picture("26 flight in the iPhone calendar")
     }
 
+    /// The roster is there as soon as the face is recognised, at the start and on the way back.
+    func testFaceIDIsQuick() {
+        portal("reset")
+        start(madeUpDay)
+        portal("face=enroll")
+        app.terminate()
+        app.launchArguments = usual + madeUpDay + ["-faceID", "YES"]
+        app.launch()
+        // iOS asks once whether the app may use Face ID.
+        for name in ["OK", "Allow"] where phone.buttons[name].waitForExistence(timeout: 5) { phone.buttons[name].tap(); break }
+        let pass = app.buttons["boarding pass"]
+        for round in ["start", "way back"] {
+            sleep(3)
+            XCTAssertFalse(pass.exists, "The roster shows before the face is known")
+            picture("32 locked, \(round)")
+            portal("face=match")
+            let known = Date()
+            XCTAssertTrue(pass.waitForExistence(timeout: 8), "Still locked after the face was recognised")
+            XCTAssertLessThan(Date().timeIntervalSince(known), 5, "Opening took too long")
+            sleep(1)
+            picture("33 open, \(round)")
+            XCUIDevice.shared.press(.home)
+            sleep(3)
+            app.activate()
+        }
+    }
+
     func testWithoutConnectionThenAChange() {
         portal("reset")
         app.launchArguments = usual + madeUpDay + ["-fresh", "YES"]
@@ -505,6 +540,7 @@ final class UsingTheAppTests: AppCase {
         sleep(3)
         XCTAssertFalse(app.buttons["Turn on Live watch"].exists, "Offered once is enough")
         app.buttons["Refresh"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value == 'Not refreshed'")).firstMatch.waitForExistence(timeout: 10), "No X after a refresh that failed")
         see("RAM's site is down")
         XCTAssertTrue(app.buttons["boarding pass"].exists)
         picture("20 offline")

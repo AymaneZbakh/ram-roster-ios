@@ -47,7 +47,7 @@ private struct ChangeLine: View {
         switch change.kind {
         case .added, .month: .sea
         case .removed, .cancelled: .brand
-        case .moved, .report, .pilot: .amber
+        case .moved, .report, .pilot, .crew, .tail: .amber
         }
     }
 
@@ -322,11 +322,15 @@ struct ColleaguesPage: View {
     let times: Times
     @State var search = ""
     @State private var chosen: Mate?
+    @State private var position: String?
 
     var body: some View {
         let all = Colleague.all(store.allFlights, me: store.roster?.crewId ?? "", now: Now.date)
         let words = search.lowercased().split(separator: " ")
-        let found = words.isEmpty ? all : all.filter { one in words.allSatisfy { one.mate.name.localizedStandardContains($0) } }
+        let groups = Colleague.positions + ["EF", "Other"].filter { group in all.contains { $0.group == group } }
+        // First the captains, or whoever there is.
+        let shown = position ?? groups.first { group in all.contains { $0.group == group } } ?? "CDB"
+        let found = all.filter { one in words.isEmpty ? one.group == shown : words.allSatisfy { one.mate.name.localizedStandardContains($0) || one.mate.id.hasPrefix($0) } }
         SheetPage(title: "Flying with") {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -336,8 +340,12 @@ struct ColleaguesPage: View {
                 }
             }
             .padding(.leading, 18).padding(.trailing, 6).frame(minHeight: 52).background(Color.card, in: Capsule()).padding(.top, 6)
+            // A search looks at everybody.
+            if words.isEmpty, !all.isEmpty {
+                GlassSwitch(options: groups, selection: Binding(get: { shown }, set: { position = $0 })) { $0 }.accessibilityLabel("Position").padding(.top, 12)
+            }
             if found.isEmpty {
-                Text(all.isEmpty ? "Your roster names no colleague yet." : "Nobody by that name in the flights the app has seen.").foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 18)
+                Text(all.isEmpty ? "Your roster names no colleague yet." : words.isEmpty ? "No \(shown) in the flights the app has seen." : "Nobody by that name in the flights the app has seen.").foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 18)
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(found) { one in
@@ -347,7 +355,7 @@ struct ColleaguesPage: View {
                 }
                 .background(Color.card).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(.top, 12)
             }
-            Text(here("Tap a name to call or write. Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
+            Text(here("Tap a name to call or write. A red phone means you have the number, and it stays after the flight. Past flights are kept from the day you installed the app. Names leave this phone only in the iPhone calendar, if you turned it on.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
         .sheet(item: $chosen) { ColleaguePage(mate: $0, times: times) }
     }
@@ -356,9 +364,11 @@ struct ColleaguesPage: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(one.mate.name).fontWeight(one.mate.isPilot ? .semibold : .regular)
-                Text(one.mate.role).font(.subheadline).foregroundStyle(.secondary)
+                // Under its button the position would say nothing new.
+                Text([search.isEmpty && one.group != "Other" ? "" : one.mate.role, one.mate.id].filter { !$0.isEmpty }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+            if store.crew.hasNumber(one.mate) { Image(systemName: "phone.fill").foregroundStyle(Color.brandText).accessibilityLabel("Has a number") }
             VStack(alignment: .trailing, spacing: 1) {
                 Text(one.next.map { "\(Times.short(times.day($0.start))), \($0.to)" } ?? "Not planned").font(.subheadline.weight(one.next == nil ? .regular : .semibold)).foregroundStyle(one.next == nil ? .secondary : .primary)
                 Text(one.flown == 1 ? "1 flight so far" : "\(one.flown) flights so far").font(.footnote).foregroundStyle(.secondary)

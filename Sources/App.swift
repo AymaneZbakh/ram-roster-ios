@@ -193,7 +193,7 @@ struct TopBar: View {
     @Environment(RosterStore.self) private var store
     @Binding var month: Month
     let times: Times
-    @State private var done = false
+    @State private var mark: RefreshIcon.Mark?
     @State private var timer: Task<Void, Never>?
 
     private var range: ClosedRange<Month> {
@@ -225,23 +225,26 @@ struct TopBar: View {
             .frame(maxWidth: isPad ? 420 : 360)
             Spacer(minLength: 0)
             Button { Task { await store.refresh() } } label: {
-                RefreshIcon(busy: store.checking, done: done).frame(width: 21, height: 21).frame(width: 46, height: 46).contentShape(Circle())
+                RefreshIcon(busy: store.checking, mark: mark).frame(width: 21, height: 21).frame(width: 46, height: 46).contentShape(Circle())
             }
             .buttonStyle(.plain)
             .glass(Circle(), interactive: true)
             .accessibilityLabel(store.checking ? "Refreshing" : "Refresh")
-            .accessibilityValue(done ? "Up to date" : "")
+            .accessibilityValue(mark == .check ? "Up to date" : mark == .cross ? "Not refreshed" : "")
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
         .besideWindowButtons()
         .sensoryFeedback(.selection, trigger: month)
         .onChange(of: store.outcome) { _, new in
             timer?.cancel()
-            done = new.kind == .same || new.kind == .changed
-            guard done else { return }
+            switch new.kind {
+            case .none: mark = nil
+            case .same, .changed: mark = .check
+            case .failed: mark = .cross
+            }
             timer = Task {
                 try? await Task.sleep(for: .seconds(2))
-                if !Task.isCancelled { done = false }
+                if !Task.isCancelled { mark = nil }
             }
         }
     }

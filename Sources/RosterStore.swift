@@ -171,7 +171,8 @@ enum Disk {
                 self.login = refused
             }
             if new == .needsYou { waiting = login }
-            if byHand { end(.failed) }
+            // Once for an automatic look too, not again every minute.
+            if byHand || isNews { end(.failed) }
             if isNews, self.login != nil, UIApplication.shared.applicationState != .active { tellInBackground(new) }
         }
     }
@@ -243,7 +244,8 @@ enum Disk {
             case .added: "New"
             case .moved: "Moved"
             case .report: "Report moved"
-            case .pilot: "Pilot changed"
+            case .pilot, .crew: "Crew changed"
+            case .tail: "New registration"
             case .removed, .cancelled, .month: nil
             }
         }

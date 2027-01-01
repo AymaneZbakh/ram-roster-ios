@@ -248,10 +248,27 @@ final class ChangesTests: XCTestCase {
         }
         XCTAssertEqual(try change(trip("07:00", "ALAMI"), trip("06:30", "ALAMI")), ["AT 760: report time moved | Tue 15 Dec, 07:00 → 06:30 UTC"])
         let swap = try made(trip("07:00", "IDRISSI")).changes(since: made(trip("07:00", "ALAMI")), now: evening)
-        XCTAssertEqual(swap.map(\.title), ["AT 760: other pilot changed"])
+        XCTAssertEqual(swap.map(\.title), ["AT 760: crew changed"])
         XCTAssertEqual([swap[0].oldPilot, swap[0].newPilot], ["Alami", "Idrissi"])
         // Names are for the app only, never for the Lock Screen.
         XCTAssertFalse("\(swap.alert(utc)!)".contains("Alami") || "\(swap.alert(utc)!)".contains("Idrissi"))
+    }
+
+    func testCrewAndRegistration() throws {
+        func crewed(_ tail: String, _ cabin: [String], start: String = "2026-12-15T08:00") -> String {
+            let people = ([("4242", "OPL"), ("7001", "CDB")] + cabin.map { ($0, "CA") }).map { #"{"crewId":"\#($0.0)","surname":"N\#($0.0)","position":"\#($0.1)"}"# }.joined(separator: ",")
+            return flight(start, "2026-12-15T11:05", more: #","tail":"\#(tail)","assignedCrew":[\#(people)]"#)
+        }
+        XCTAssertEqual(try change(crewed("CNROA", ["1", "2"]), crewed("CNRGB", ["1", "3"])), ["AT 760: crew changed | Tue 15 Dec, CMN → CDG", "AT 760: registration changed | Tue 15 Dec, CNROA → CNRGB"])
+        let swap = try XCTUnwrap(made(crewed("CNROA", ["1", "3"])).changes(since: made(crewed("CNROA", ["1", "2"])), now: evening).first)
+        XCTAssertEqual([swap.oldPilot, swap.newPilot], ["N2", "N3"])
+        // Named for the first time is not a change, and the order does not matter.
+        XCTAssertEqual(try change(crewed("", []), crewed("CNROA", ["1", "2"])), [])
+        XCTAssertEqual(try change(crewed("CNROA", ["1", "2"]), crewed("CNROA", ["2", "1"])), [])
+        // Nothing is news after departure. A delay told after the planned time still is.
+        let old = try made(crewed("CNROA", ["1"])), gone = date("2026-12-15T08:10")
+        XCTAssertEqual(try made(crewed("CNRGB", ["2"])).changes(since: old, now: gone), [])
+        XCTAssertEqual(try made(crewed("CNROA", ["1"], start: "2026-12-15T09:00")).changes(since: old, now: gone).map(\.title), ["AT 760 moved"])
     }
 
     private func duties(_ month: String, _ days: ClosedRange<Int>, number: Int = 0) -> String {
@@ -356,6 +373,8 @@ final class IdeasTests: XCTestCase {
         XCTAssertEqual([alami.flown, idrissi.flown], [4, 2])
         XCTAssertEqual([alami.next?.number, idrissi.next?.number], ["AT 760", "AT 832"])
         XCTAssertEqual(alami.mate.role, "CDB")
+        let groups = ["CDB", "OPL", "FO", "CC", "CA", "EF", "DH"].map { Colleague(mate: Mate(id: "1", first: "A", last: "B", position: $0)).group }
+        XCTAssertEqual(groups, ["CDB", "FO", "FO", "CC", "CA", "EF", "Other"])
     }
 
     /// The same words as in the calendar of Roster-import.

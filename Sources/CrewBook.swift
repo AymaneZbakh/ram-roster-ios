@@ -4,7 +4,15 @@ import Observation
 /// The phone numbers of the crew: yours, those your colleagues share with you, and those you added yourself.
 @MainActor @Observable final class CrewBook {
     struct Mine: Codable, Equatable { var card: ContactCard; var shares: Bool }
-    struct Shared: Codable, Equatable { var card: ContactCard; var until: Date }
+    struct Shared: Codable, Equatable {
+        var card: ContactCard
+        /// A day after the last duty together that the app knows.
+        var until: Date
+        /// A day after the first one. From then on the number is kept, as you have flown together.
+        var first: Date?
+
+        func isKept(_ now: Date) -> Bool { (first ?? until) <= now && until > now.addingTimeInterval(-400 * 86400) }
+    }
 
     /// Your card, or what is left of it after you deleted it: when that was, without the number. Your other devices need to know.
     private(set) var own: Mine?
@@ -58,11 +66,8 @@ import Observation
 
     // MARK: Numbers of colleagues
 
-    /// What a colleague shares with you, until the day after your last duty together.
-    func card(of mate: Mate, now: Date = Now.date) -> ContactCard? {
-        guard let one = shared[mate.id], one.until > now else { return nil }
-        return one.card
-    }
+    /// What a colleague shares with you. It stays after the flight, as long as the flight itself in "Flying with".
+    func card(of mate: Mate) -> ContactCard? { shared[mate.id]?.card }
 
     func hasNumber(_ mate: Mate) -> Bool { added[mate.id] != nil || card(of: mate) != nil }
 
@@ -206,12 +211,21 @@ import Observation
             for box in found[lock.slot] ?? [] {
                 // Only for a person who is on this very duty.
                 guard let card = lock.open(box), shift.others.contains(card.crew) else { continue }
-                guard let old = new[card.crew] else { new[card.crew] = Shared(card: card, until: shift.until); continue }
-                new[card.crew] = Shared(card: old.card.made > card.made ? old.card : card, until: max(old.until, shift.until))
+                guard let old = new[card.crew] else { new[card.crew] = Shared(card: card, until: shift.until, first: shift.until); continue }
+                new[card.crew] = Shared(card: old.card.made > card.made ? old.card : card, until: max(old.until, shift.until), first: min(old.first ?? old.until, shift.until))
             }
         }
         // The newest card of a person can also say that they stopped sharing.
+        let ended = new.filter { $0.value.card.phone == nil }
         new = new.filter { $0.value.card.phone != nil }
+        for (id, old) in shared {
+            if var one = new[id] {
+                one.first = min(one.first ?? one.until, old.first ?? old.until)
+                new[id] = one
+            } else if old.isKept(now), (ended[id]?.card.made ?? 0) < old.card.made {
+                new[id] = old
+            }
+        }
         if new != shared {
             shared = new
             Disk.save(new, files + "-shared.json")

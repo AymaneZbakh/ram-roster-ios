@@ -87,9 +87,9 @@ final class CrewTests: XCTestCase {
         a.keep(try card("4242", "0600000001"), shares: true)
         await a.sync(mine, now: evening, byHand: true)
         await b.sync(theirs, now: evening, byHand: true)
-        XCTAssertEqual(b.card(of: sami, now: evening)?.phone?.full, "+212600000001")
-        XCTAssertNil(a.card(of: youssef, now: evening), "They share nothing")
-        XCTAssertNil(a.card(of: sami, now: evening), "Your own card is no colleague's")
+        XCTAssertEqual(b.card(of: sami)?.phone?.full, "+212600000001")
+        XCTAssertNil(a.card(of: youssef), "They share nothing")
+        XCTAssertNil(a.card(of: sami), "Your own card is no colleague's")
         // The service holds one box for each of the two flights, and neither the number nor the crew number is in them.
         let boxes = await net.all.map(\.box)
         XCTAssertEqual(boxes.count, 2)
@@ -97,14 +97,64 @@ final class CrewTests: XCTestCase {
             let text = String(decoding: try XCTUnwrap(Data(base64Encoded: box)), as: UTF8.self)
             XCTAssertFalse(text.contains("600000001") || text.contains("4242"))
         }
-        // It is on their phone without a connection, also after the app starts again, until a day after the duty.
+        // It is on their phone without a connection, also after the app starts again, and after it.
         await net.down(true)
         let again = CrewBook(files: "test-b") { net.service }
         await again.sync(theirs, now: evening, byHand: true)
-        XCTAssertTrue(again.card(of: sami, now: evening) != nil)
-        let end = try XCTUnwrap(theirs.duties.first).end
-        XCTAssertNotNil(again.card(of: sami, now: end.addingTimeInterval(86000)))
-        XCTAssertNil(again.card(of: sami, now: end.addingTimeInterval(86500)))
+        XCTAssertTrue(again.card(of: sami) != nil)
+    }
+
+    /// After the flight the number stays, for "Flying with". Before it, it goes with the duty.
+    @MainActor func testNumbersStayAfterTheFlight() async throws {
+        let net = PretendCrew(), a = phone("a", net), b = phone("b", net), mine = try paris(), theirs = try paris("7001")
+        let after = try XCTUnwrap(theirs.duties.first).end.addingTimeInterval(3 * 86400)
+        var empty = theirs
+        empty.duties = []
+        a.keep(try card("4242", "0600000001"), shares: true)
+        await a.sync(mine, now: evening, byHand: true)
+        await b.sync(theirs, now: evening, byHand: true)
+        await b.sync(theirs, now: after, byHand: true)
+        await b.sync(empty, now: after.addingTimeInterval(300 * 86400), byHand: true)
+        XCTAssertEqual(CrewBook(files: "test-b") { net.service }.card(of: sami)?.phone?.full, "+212600000001")
+        // As long as the flight itself.
+        await b.sync(empty, now: after.addingTimeInterval(420 * 86400), byHand: true)
+        XCTAssertNil(b.card(of: sami))
+
+        // Taken off the duty before it: you never flew together.
+        let c = phone("c", net)
+        await c.sync(theirs, now: evening, byHand: true)
+        XCTAssertNotNil(c.card(of: sami))
+        await c.sync(empty, now: evening, byHand: true)
+        XCTAssertNil(c.card(of: sami))
+    }
+
+    /// Flown together, and on a duty together again: no longer shared means gone.
+    @MainActor func testAKeptNumberCanStillBeTakenBack() async throws {
+        let net = PretendCrew(), a = phone("a", net), b = phone("b", net), once = try paris()
+        // The same crew flies together again ten days later.
+        func twice(_ roster: Roster) -> Roster {
+            var both = roster, again = roster.duties[0]
+            again.start += 10 * 86400
+            again.end += 10 * 86400
+            again.steps = again.steps.map { step in
+                var step = step
+                if !step.key.isEmpty { step.key += "-again" }
+                return step
+            }
+            both.duties.append(again)
+            return both
+        }
+        let mine = twice(once), theirs = twice(try paris("7001"))
+        let between = try XCTUnwrap(once.duties.first).end.addingTimeInterval(2 * 86400)
+        a.keep(try card("4242", "0600000001"), shares: true)
+        await a.sync(mine, now: evening, byHand: true)
+        await b.sync(theirs, now: evening, byHand: true)
+        await b.sync(theirs, now: between, byHand: true)
+        XCTAssertNotNil(b.card(of: sami))
+        a.removeMine(now: between)
+        await a.sync(mine, now: between, byHand: true)
+        await b.sync(theirs, now: between, byHand: true)
+        XCTAssertNil(b.card(of: sami))
     }
 
     @MainActor func testNotSharingAnyMore() async throws {
@@ -117,7 +167,7 @@ final class CrewTests: XCTestCase {
         a.keep(one, shares: true)
         await a.sync(mine, now: evening, byHand: true)
         await b.sync(theirs, now: evening, byHand: true)
-        XCTAssertTrue(b.card(of: sami, now: evening) != nil)
+        XCTAssertTrue(b.card(of: sami) != nil)
 
         // Turned off without a connection: it waits, and goes through later.
         await net.down(true)
@@ -132,7 +182,7 @@ final class CrewTests: XCTestCase {
         XCTAssertEqual(cards.count, 2)
         XCTAssertTrue(cards.allSatisfy { $0.phone == nil && $0.email.isEmpty })
         await b.sync(theirs, now: evening, byHand: true)
-        XCTAssertNil(b.card(of: sami, now: evening))
+        XCTAssertNil(b.card(of: sami))
     }
 
     /// Everything that lies in the service for these shifts, opened.
@@ -164,13 +214,13 @@ final class CrewTests: XCTestCase {
         await iPad.sync(mine, now: evening, byHand: true)
         XCTAssertEqual(iPad.mine?.card.phone?.full, "+212600000002")
         await colleague.sync(theirs, now: evening, byHand: true)
-        XCTAssertEqual(colleague.card(of: sami, now: evening)?.phone?.full, "+212600000002")
+        XCTAssertEqual(colleague.card(of: sami)?.phone?.full, "+212600000002")
 
         // Turned off on one: off on both, and each keeps the number for later.
         iPad.keep(try card("4242", "0600000002", made: 20), shares: false)
         await iPad.sync(mine, now: evening, byHand: true)
         await colleague.sync(theirs, now: evening, byHand: true)
-        XCTAssertNil(colleague.card(of: sami, now: evening), "The other device still shares, but the newest word counts")
+        XCTAssertNil(colleague.card(of: sami), "The other device still shares, but the newest word counts")
         await iPhone.sync(mine, now: evening, byHand: true)
         XCTAssertEqual(iPhone.mine?.shares, false)
         XCTAssertEqual(iPhone.mine?.card.phone?.full, "+212600000002")
@@ -186,7 +236,7 @@ final class CrewTests: XCTestCase {
         await iPhone.sync(mine, now: evening, byHand: true)
         XCTAssertNil(iPhone.mine)
         await colleague.sync(theirs, now: evening, byHand: true)
-        XCTAssertNil(colleague.card(of: sami, now: evening))
+        XCTAssertNil(colleague.card(of: sami))
         let left = try await inside(net, mine)
         XCTAssertTrue(left.allSatisfy { $0.phone == nil && $0.email.isEmpty })
         // It stays deleted, also after the app starts again.
@@ -206,7 +256,7 @@ final class CrewTests: XCTestCase {
         after.removeMine(now: evening)
         await after.sync(mine, now: evening, byHand: true)
         await colleague.sync(theirs, now: evening, byHand: true)
-        XCTAssertNil(colleague.card(of: sami, now: evening), "The old card must not count any more")
+        XCTAssertNil(colleague.card(of: sami), "The old card must not count any more")
     }
 
     /// A colleague who shares one flight with you could leave a card in your name there. Your devices do not take it.

@@ -165,28 +165,45 @@ private struct RamWeb: UIViewRepresentable {
     }
 }
 
-/// Hides the roster until Face ID or the phone's code, when asked for in Settings.
+/// Hides the roster until Face ID or the phone's code, when asked for in Settings. Like Ma Paie it asks at once,
+/// and shows the page as soon as the answer is there.
 struct FaceLock: ViewModifier {
     @AppStorage("faceID") private var on = false
     @Environment(\.scenePhase) private var phase
     @State private var open = false
     @State private var asking = false
+    /// Not recognised or closed by hand: only now the button is needed.
+    @State private var refused = false
+    /// Unlocked, while the window of Face ID still closes. iOS calls the app active again only after that.
+    @State private var settling = false
+    @State private var tries = 0
+
+    private var covered: Bool { on && (!open || phase != .active && !settling) }
 
     func body(content: Content) -> some View {
         content
+            .accessibilityHidden(covered)
             .overlay {
-                if on, !open || phase != .active {
-                    VStack(spacing: 24) {
-                        LogoTile(size: 76)
-                        Button("Unlock") { ask() }.font(.headline).foregroundStyle(Color.brandText).frame(minWidth: 120, minHeight: 48)
+                ZStack {
+                    if covered {
+                        VStack(spacing: 24) {
+                            LogoTile(size: 76)
+                            Button("Unlock") { refused = false; tries = 0; ask() }.font(.headline).foregroundStyle(Color.brandText).frame(minWidth: 120, minHeight: 48)
+                                .opacity(refused ? 1 : 0).disabled(!refused).accessibilityHidden(!refused)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.base.ignoresSafeArea())
+                        // Covers at once, clears softly.
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.base.ignoresSafeArea())
                 }
+                .animation(.easeOut(duration: 0.25), value: covered)
             }
             .onChange(of: phase, initial: true) { _, new in
-                if new == .background { open = false }
-                if new == .active { ask() }
+                if new == .background { (open, settling, refused, tries) = (false, false, false, 0); return }
+                if new == .active { settling = false }
+                // Already before the app is fully in front. If that is too early for iOS, it is asked again then.
+                if !refused { ask() }
             }
             .onChange(of: on) { open = true }
     }
@@ -194,10 +211,22 @@ struct FaceLock: ViewModifier {
     private func ask() {
         guard on, !open, !asking else { return }
         asking = true
-        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Open your roster") { passed, _ in
+        tries += 1
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Open your roster") { passed, error in
+            let code = (error as? LAError)?.code
             Task { @MainActor in
                 asking = false
-                if passed { open = true }
+                let state = UIApplication.shared.applicationState
+                // Without a code on the phone there is nothing to ask for.
+                if passed || code == .passcodeNotSet {
+                    guard state != .background else { return }
+                    settling = state != .active
+                    open = true
+                } else if code == .notInteractive || code == .systemCancel || code == .appCancel {
+                    if state == .active { if tries < 4 { ask() } else { refused = true } }
+                } else {
+                    refused = true
+                }
             }
         }
     }

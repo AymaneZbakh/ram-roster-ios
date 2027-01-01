@@ -32,7 +32,7 @@ struct SettingsPage: View {
                 if CrewService.current != nil { contactCard }
                 Heading(title: "Roster changes")
                 Card {
-                    toggle("Tell me when a duty changes", "A new month, or a duty added, moved or cancelled", $alerts)
+                    toggle("Tell me when my roster changes", "", $alerts)
                     Line()
                     toggle("Live watch", "Checks every few minutes, even when the app is closed", $liveWatch)
                     if liveWatch {

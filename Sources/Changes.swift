@@ -2,7 +2,7 @@ import Foundation
 
 /// One difference between two versions of the roster.
 struct Change: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case added, removed, cancelled, moved, report, pilot, month }
+    enum Kind: String, Codable { case added, removed, cancelled, moved, report, pilot, crew, tail, month }
 
     var id = UUID()
     var kind: Kind
@@ -13,6 +13,7 @@ struct Change: Codable, Hashable, Identifiable {
     /// Before and after. Only one of the two for something added or removed.
     var old: Span?
     var new: Span?
+    /// The people or the registration before and after. "pilot" is only in changes found by older versions.
     var oldPilot = ""
     var newPilot = ""
     var seen: Date
@@ -32,6 +33,8 @@ struct Change: Codable, Hashable, Identifiable {
         case .moved: "\(name) moved"
         case .report: "\(name): report time moved"
         case .pilot: "\(name): other pilot changed"
+        case .crew: "\(name): crew changed"
+        case .tail: "\(name): registration changed"
         case .month: "\(name) roster is out"
         }
     }
@@ -39,7 +42,7 @@ struct Change: Codable, Hashable, Identifiable {
     /// The values before and after, when both are worth showing.
     func values(_ times: Times) -> (old: String, new: String)? {
         switch kind {
-        case .pilot: return (oldPilot, newPilot)
+        case .pilot, .crew, .tail: return (oldPilot, newPilot)
         case .moved, .report:
             guard let old, let new else { return nil }
             if times.day(old.start) != times.day(new.start) { return ("\(Times.short(times.day(old.start))) \(times.time(old.start))", "\(Times.short(times.day(new.start))) \(times.time(new.start))") }
@@ -54,8 +57,10 @@ struct Change: Codable, Hashable, Identifiable {
     func line(_ times: Times) -> String {
         let day = Times.dated(times.day(date)), zone = times.isUTC ? " UTC" : ""
         if kind == .month { return "\(route), the first on \(day)" }
-        if kind != .pilot, let (old, new) = values(times) { return "\(day), \(old) → \(new)\(zone)" }
-        guard kind != .pilot, let span = new ?? old else { return route.isEmpty ? day : "\(day), \(route)" }
+        if kind == .tail { return "\(day), \(oldPilot) → \(newPilot)" }
+        let people = kind == .pilot || kind == .crew
+        if !people, let (old, new) = values(times) { return "\(day), \(old) → \(new)\(zone)" }
+        guard !people, let span = new ?? old else { return route.isEmpty ? day : "\(day), \(route)" }
         return [day, route, times.span(span.start, span.end) + zone].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -68,7 +73,8 @@ private struct Item {
     var span: Change.Span
     var report: Date?
     var cancelled = false
-    var pilots: [Mate] = []
+    var tail = ""
+    var crew: [Mate] = []
 }
 
 extension Roster {
@@ -79,7 +85,7 @@ extension Roster {
             if duty.flights.isEmpty { items[duty.id] = Item(name: duty.title, span: .init(start: duty.start, end: duty.end)) }
             for (n, flight) in duty.flights.enumerated() {
                 items[flight.key] = Item(name: flight.number, route: "\(flight.from) → \(flight.to)", span: .init(start: flight.start, end: flight.end),
-                                         report: n == 0 ? duty.report : nil, cancelled: flight.cancelled, pilots: flight.crew.filter { $0.isPilot && $0.id != crewId })
+                                         report: n == 0 ? duty.report : nil, cancelled: flight.cancelled, tail: flight.tail, crew: flight.crew.filter { $0.id != crewId && $0.position != "DH" })
             }
         }
         return items
@@ -101,7 +107,7 @@ extension Roster {
         return found
     }
 
-    /// The differences that still matter: past duties are left alone.
+    /// The differences that still matter: after departure nothing is news any more.
     func changes(since old: Roster, now: Date) -> [Change] {
         let before = old.items, after = items
         var found: [Change] = [], inNewMonth: Set<String> = []
@@ -111,7 +117,7 @@ extension Roster {
             found.append(Change(kind: .month, name: Times.name(month), route: "\(duties.count) duties", key: "month-\(month.year)-\(month.month)", new: .init(start: start, end: end), seen: now))
             for duty in duties { inNewMonth.formUnion(duty.flights.isEmpty ? [duty.id] : duty.flights.map(\.key)) }
         }
-        for (key, item) in after where item.span.start > now || (before[key]?.span.start ?? .distantPast) > now {
+        for (key, item) in after where item.span.start > now || item.cancelled && (before[key]?.span.start ?? .distantPast) > now {
             func change(_ kind: Change.Kind, _ was: Item?) -> Change {
                 Change(kind: kind, name: item.name, route: item.route, key: key, old: was?.span, new: item.span, seen: now)
             }
@@ -131,10 +137,24 @@ extension Roster {
                 (shift.old, shift.new) = (.init(start: earlier, end: was.span.end), .init(start: report, end: item.span.end))
                 found.append(shift)
             }
-            if !item.cancelled, !item.pilots.isEmpty, !was.pilots.isEmpty, Set(item.pilots.map(\.id)) != Set(was.pilots.map(\.id)) {
-                var swap = change(.pilot, was)
-                swap.oldPilot = was.pilots.map(\.name).joined(separator: ", ")
-                swap.newPilot = item.pilots.map(\.name).joined(separator: ", ")
+            // Cockpit and cabin apart: a cabin crew named for the first time is not a change.
+            var gone: [Mate] = [], come: [Mate] = []
+            for cockpit in [true, false] {
+                func part(_ crew: [Mate]) -> [Mate] { crew.filter { ($0.isPilot || $0.position == "EF") == cockpit } }
+                let old = part(was.crew), new = part(item.crew)
+                guard !old.isEmpty, !new.isEmpty else { continue }
+                gone += old.filter { one in !new.contains { $0.id == one.id } }
+                come += new.filter { one in !old.contains { $0.id == one.id } }
+            }
+            if !gone.isEmpty || !come.isEmpty {
+                var swap = change(.crew, was)
+                swap.oldPilot = gone.map(\.name).joined(separator: ", ")
+                swap.newPilot = come.map(\.name).joined(separator: ", ")
+                found.append(swap)
+            }
+            if !item.tail.isEmpty, !was.tail.isEmpty, item.tail != was.tail {
+                var swap = change(.tail, was)
+                (swap.oldPilot, swap.newPilot) = (was.tail, item.tail)
                 found.append(swap)
             }
         }

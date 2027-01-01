@@ -138,7 +138,7 @@ struct ColleaguePage: View {
 
     private var source: String {
         if saved == .denied { return "Roster may not add to your contacts." }
-        return card == nil ? here("Added by you. It stays on this iPhone.") : "Shared by \(mate.first) with this crew, until the day after your last duty together."
+        return card == nil ? here("Added by you. It stays on this iPhone.") : "Shared by \(mate.first). It stays in Flying with after the flight."
     }
 
     private var contactsWords: String {
@@ -328,7 +328,7 @@ struct ContactCardPage: View {
             if wrong { Text(PhoneNumber.help).font(.subheadline).foregroundStyle(Color.brandText).padding(.horizontal, 4).padding(.top, 10) }
             Heading(title: "Sharing")
             Card {
-                Setting(title: "Share with my crew", note: "Only people on the same duty as you") { Toggle("Share with my crew", isOn: $shares).labelsHidden().tint(Color.brand) }
+                Setting(title: "Share with my crew", note: "Only people on the same duty as you. Crew you flew with keep your number.") { Toggle("Share with my crew", isOn: $shares).labelsHidden().tint(Color.brand) }
                 Line()
                 Setting(title: "I use WhatsApp", note: "Adds a WhatsApp button") { Toggle("I use WhatsApp", isOn: $whatsApp).labelsHidden().tint(Color.brand) }
             }
@@ -349,7 +349,7 @@ struct ContactCardPage: View {
                 .confirmationDialog("Delete your card?", isPresented: $asksToDelete, titleVisibility: .visible) {
                     Button("Delete my card", role: .destructive, action: delete)
                 } message: {
-                    Text("Your crew stops seeing your number at their next refresh. A number they saved in their own contacts stays there. Roster on your other devices deletes it too.")
+                    Text("Your crew stops seeing your number at their next refresh. Crew you already flew with may keep it. Roster on your other devices deletes it too.")
                 }
         }
     }

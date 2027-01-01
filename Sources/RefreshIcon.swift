@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// Ma Paie's refresh icon, with its own drawing and timings. The arrow turns while the app looks. Then it slows down and ends
-/// its turn, while a green check draws itself in its place. Two seconds later the arrow comes back.
+/// its turn, while a green check draws itself in its place, or a red cross if the roster could not be refreshed. Two seconds later the arrow comes back.
 struct RefreshIcon: View {
     let busy: Bool
-    let done: Bool
+    let mark: Mark?
+    enum Mark { case check, cross }
+    private var done: Bool { mark != nil }
     @State private var turn = Turn()
     @State private var settling: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var still
@@ -19,10 +21,8 @@ struct RefreshIcon: View {
             // Out of sight, the arrow steps back a quarter turn, so it comes back moving forward.
             .rotationEffect(.degrees(done && !still ? -90 : 0)).animation(done ? .linear(duration: 0.01).delay(0.34) : .easeOut(duration: 0.5).delay(0.04), value: done)
 
-            Check().trim(from: 0, to: done ? 1 : 0).stroke(Color.leaf, style: line(2.1))
-                .animation(done ? .timingCurve(0.3, 0.7, 0.2, 1, duration: 0.42).delay(0.06) : .easeIn(duration: 0.3), value: done)
-                .opacity(done ? 1 : 0).animation(done ? .easeOut(duration: 0.2).delay(0.06) : .easeInOut(duration: 0.26), value: done)
-                .scaleEffect(done ? 1 : 0.6).animation(done ? .spring(duration: 0.5, bounce: 0.25).delay(0.06) : .easeIn(duration: 0.3), value: done)
+            drawn(Check(), Color.leaf, mark == .check)
+            drawn(Cross(), Color.brandText, mark == .cross)
         }
         .onChange(of: busy, initial: true) { _, busy in
             settling?.cancel()
@@ -34,6 +34,13 @@ struct RefreshIcon: View {
                 }
             }
         }
+    }
+
+    private func drawn(_ shape: some Shape, _ color: Color, _ on: Bool) -> some View {
+        shape.trim(from: 0, to: on ? 1 : 0).stroke(color, style: line(2.1))
+            .animation(on ? .timingCurve(0.3, 0.7, 0.2, 1, duration: 0.42).delay(0.06) : .easeIn(duration: 0.3), value: on)
+            .opacity(on ? 1 : 0).animation(on ? .easeOut(duration: 0.2).delay(0.06) : .easeInOut(duration: 0.26), value: on)
+            .scaleEffect(on ? 1 : 0.6).animation(on ? .spring(duration: 0.5, bounce: 0.25).delay(0.06) : .easeIn(duration: 0.3), value: on)
     }
 
     private func line(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
@@ -68,6 +75,16 @@ struct RefreshIcon: View {
                 p.move(to: CGPoint(x: 16, y: 3))
                 p.addLine(to: CGPoint(x: 16, y: 7))
                 p.addLine(to: CGPoint(x: 12, y: 7))
+            }
+            .applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20))
+        }
+    }
+
+    private struct Cross: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path {
+                $0.addLines([CGPoint(x: 5.5, y: 5.5), CGPoint(x: 14.5, y: 14.5)])
+                $0.addLines([CGPoint(x: 14.5, y: 5.5), CGPoint(x: 5.5, y: 14.5)])
             }
             .applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20))
         }

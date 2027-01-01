@@ -180,7 +180,6 @@ struct DutyPage: View {
                         if code != places.last { Line() }
                     }
                 }
-                Text("From aviationweather.gov").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 8)
             }
             // Only once the crew has made room for it, or else the two lie over each other for a moment.
             .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.25)), removal: .identity))
