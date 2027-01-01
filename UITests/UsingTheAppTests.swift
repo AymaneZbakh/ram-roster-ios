@@ -626,12 +626,17 @@ final class LiveWatchTests: AppCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         picture("40 dynamic island")
-        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        sleep(2)
-        XCUIDevice.shared.press(.home)
-        sleep(3)
+        let countdown = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Report in'")).firstMatch
+        // A slow test Mac can lose the touch of the lock button. The Home Screen is then still there.
+        for _ in 0..<3 where !countdown.exists {
+            XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+            sleep(3)
+            XCUIDevice.shared.press(.home)
+            if countdown.waitForExistence(timeout: 10) { break }
+        }
+        sleep(1)
         picture("41 lock screen")
-        XCTAssertTrue(phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Report in'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(countdown.exists, "No countdown on the Lock Screen")
     }
 }
 
