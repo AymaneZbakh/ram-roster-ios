@@ -37,8 +37,9 @@ struct Sky: View {
     static func depth(_ width: Double) -> Double { 260 * unit(width) }
 
     /// Made for a few widths only and fitted to the page, so that dragging the edge of a window does not draw a new one each time.
+    /// Close to the true width, or else the stars would change their size.
     static func of(_ width: Double, dark: Bool) -> UIImage {
-        let wide = (width / 200).rounded(.up) * 200, id = "\(wide) \(dark)"
+        let step = width > 600 ? 100.0 : 20, wide = (width / step).rounded(.up) * step, id = "\(wide) \(dark)"
         if let picture = kept[id] { return picture }
         let picture = draw(wide, dark)
         if kept.count > 5 { kept = [:] }
