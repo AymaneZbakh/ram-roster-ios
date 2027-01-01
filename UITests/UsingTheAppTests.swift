@@ -63,17 +63,29 @@ class AppCase: XCTestCase {
         return line.filter { $0.allSatisfy { $0 < 90 } }.count > line.count / 2
     }
 
+    /// Touches a field until the keyboard stays. On a very slow test Mac, iOS can take it away again after a few seconds.
+    func focus(_ field: XCUIElement) {
+        let keys = app.keyboards.firstMatch
+        for _ in 0..<3 {
+            field.tap()
+            if keys.waitForExistence(timeout: 5) {
+                sleep(1)
+                if keys.exists { return }
+            }
+        }
+    }
+
     func signIn(_ password: String, as name: String = "sami") {
         let user = app.textFields["Username"], secret = app.secureTextFields["Password"]
         XCTAssertTrue(user.waitForExistence(timeout: 30))
-        if user.value as? String != name { user.tap(); user.typeText(name) }
+        if user.value as? String != name { focus(user); user.typeText(name) }
         // Both boxes and the button must stay clear of the keyboard.
         let keys = app.keyboards.firstMatch
         if keys.waitForExistence(timeout: 5) {
             sleep(1)
             XCTAssertLessThan(app.buttons["Get my roster"].frame.maxY, keys.frame.minY - 40, "The keyboard hides the button")
         }
-        secret.tap()
+        focus(secret)
         secret.typeText(password)
         // A slow test Mac can lose letters. The box shows a dot for each one that arrived.
         for _ in 0..<3 where (secret.value as? String ?? "").count != password.count {
@@ -302,11 +314,11 @@ final class UsingTheAppTests: AppCase {
         XCTAssertEqual(app.textFields.matching(NSPredicate(format: "value CONTAINS 'Sami' OR value CONTAINS 'example.com'")).count, 0)
         let phone = app.textFields["Phone"]
         for _ in 0..<5 where !phone.isHittable { notNow() }
-        phone.tap()
+        focus(phone)
         phone.typeText("06000")
         press("Save my card")
         see("This number is not complete")
-        phone.tap()
+        focus(phone)
         phone.typeText("00001")
         app.swipeUp(velocity: .slow)
         sleep(1)
@@ -334,7 +346,7 @@ final class UsingTheAppTests: AppCase {
         let typed = app.textFields["Phone number"]
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
         // The keyboard comes by itself. A very slow test Mac can lose it again, then the field is touched.
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { typed.tap() }
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { focus(typed) }
         typed.typeText("0600000003")
         press("Save the number")
         see("+212 6 00 00 00 03")
