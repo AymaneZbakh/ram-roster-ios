@@ -533,6 +533,8 @@ final class UsingTheAppTests: AppCase {
         picture("25 iPhone calendar")
         let entry = calendar.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'AT760'")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 15), "The flight is not in the iPhone calendar")
+        // Tomorrow's page opens in the morning, with a flight of the night above it, under the bar.
+        for _ in 0..<4 where !entry.isHittable { calendar.swipeDown(velocity: .slow) }
         entry.tap()
         let crew = NSPredicate(format: "label CONTAINS 'YOUSSEF ALAMI' OR value CONTAINS 'YOUSSEF ALAMI'")
         XCTAssertTrue(calendar.descendants(matching: .any).matching(crew).firstMatch.waitForExistence(timeout: 10), "The crew is not in the entry")
