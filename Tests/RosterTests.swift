@@ -569,6 +569,34 @@ final class LooksTests: XCTestCase {
         }
     }
 
+    /// The sky is drawn once for a width, not again by every page and bar that shows it.
+    @MainActor func testTheSkyIsDrawnOnce() {
+        XCTAssertTrue(SkyPicture.of(1194, dark: false) === SkyPicture.of(1194, dark: false))
+        XCTAssertFalse(SkyPicture.of(1194, dark: false) === SkyPicture.of(1194, dark: true))
+    }
+
+    /// iOS moves the light, the dots and the plane. They stand still when asked to, and start again after a change of size.
+    @MainActor func testIOSMovesTheRedCard() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        let plane = PlaneView(frame: CGRect(x: 0, y: 0, width: 30, height: 30))
+        plane.show(19, .white, true)
+        plane.sway = 1
+        for view in [LightsView(frame: CGRect(x: 0, y: 0, width: 370, height: 220)), DotsView(frame: CGRect(x: 0, y: 0, width: 130, height: 38)), plane] as [MovingView] {
+            func moving() -> Bool {
+                view.layoutIfNeeded()
+                return (view.layer.sublayers ?? []).allSatisfy { !($0.animationKeys() ?? []).isEmpty }
+            }
+            window.addSubview(view)
+            XCTAssertFalse(moving(), "\(type(of: view)) moves without being asked")
+            view.moves = true
+            XCTAssertTrue(moving(), "\(type(of: view)) stands still")
+            view.frame.size.width += 50
+            XCTAssertTrue(moving(), "\(type(of: view)) stops when its size changes")
+            view.moves = false
+            XCTAssertFalse(moving(), "\(type(of: view)) does not stop")
+        }
+    }
+
     /// The sky behind an open duty: blue at the top, then the page's own white or black.
     @MainActor func testTheSky() throws {
         for scheme in [ColorScheme.light, .dark] {
