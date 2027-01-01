@@ -67,6 +67,28 @@ def roster():
     ]
     return {"entity": {"crewId": 4242, "activities": list_}}
 
+# The flights around the reserve of day 5, from 06:00 to 14:00: number, day, time, destination, minutes, aircraft, people.
+TRAINEE, TEACHER = ("7010", "ADAM", "BERRADA", "OPL"), ("7011", "SALMA", "CHRAIBI", "CDB TRI")
+TIMETABLE = [(700, 5, "05:30", "ORY", 170, "738", CREW), (780, 5, "07:30", "CDG", 185, "738", [TEACHER, TRAINEE, *CREW[1:]]), (200, 5, "08:00", "JFK", 480, "788", CREW), (970, 5, "08:15", "MAD", 110, "7M8", [OTHER[0], WAITING[1], *OTHER[1:]]),
+             (950, 5, "10:00", "MXP", 180, "E90", CREW), (401, 5, "12:50", "RAK", 50, "738", CREW), (930, 5, "15:45", "GVA", 180, "7M4", []), (834, 5, "15:46", "BRU", 200, "738", CREW)]
+reports = {}
+FORMS = {"reportTemplates": [
+    {"displayName": "Crew on flight", "templateId": "crew-1", "mimeType": "text/html", "parameters": [{"displayName": "Flight Number", "name": "flt", "type": "string", "required": True}, {"displayName": "Date (UTC)", "name": "day", "type": "date", "required": True}]},
+    {"displayName": "Timetable", "templateId": 12, "mimeType": "text/html", "parameters": [{"displayName": n, "name": k, "type": t} for n, k, t in (("From date (UTC)", "a", "date"), ("To date (UTC)", "b", "date"), ("Departure Station", "dep", "string"), ("Arrival Station", "arr", "string"))]}]}
+
+def write_report(form):
+    """The same tables as the real reports, or nothing if the form is not filled the way the real page does."""
+    values = {p["name"]: p["value"] for p in form["parameters"] if p["type"]["type"] in ("date", "string")}
+    row = lambda *cells: "<tr>" + "".join(f"<td><span>{c or '&nbsp;'}</span></td>\n" for c in cells) + "</tr>"
+    stamp = lambda t: t.strftime("%d%b%Y %H:%M")
+    if form["templateId"] == 12:
+        days = [datetime.strptime(values[k], "%Y%m%d").replace(tzinfo=timezone.utc) for k in "ab"]
+        lines = [row(n, "", stamp(at(d, t)), "CMN", to, stamp(at(d, t) + timedelta(minutes=m)), "AT", plane) for n, d, t, to, m, plane, _ in TIMETABLE if days[0] <= at(d, t) < days[1] + timedelta(days=1) and values["dep"] == "CMN" and values["arr"] == ""]
+        return page("<h1>Timetable</h1><table><tr>" + "".join(f"<th>{h}</th>" for h in ("Flight", "Suffix", "STD (UTC)", "Dep", "Arr", "STA (UTC)", "Carrier", "A/C")) + "</tr>" + "".join(lines) + "</table>")
+    people = next(p for n, d, *_, p in TIMETABLE if str(n) == values["flt"] and at(d, "00:00").strftime("%Y%m%d") == values["day"])
+    lines = [row(f"{i:02}", p, f"{s} {g}, {id_}") + row("", "AT1/19DEC2026") for i, (id_, g, s, p) in enumerate(people, 1)]
+    return page(f"<table><tr><td>Crew On Flight</td></tr></table><p>Crew on AT{values['flt']}</p><table>{row('Operating')}{''.join(lines)}{row('Positioning')}{row('01', 'CDB', 'SEFRIOUI RACHID, 7099')}</table>")
+
 page = lambda form, extra="": f"<html><body {extra}>{form}</body></html>"
 relay = lambda url, name: page(f'<FORM METHOD="POST" ACTION="{url}"><INPUT TYPE="HIDDEN" NAME="{name}" VALUE="a+b/&#61;"><INPUT TYPE="HIDDEN" NAME="RelayState" VALUE="r"></FORM>', 'onload="document.forms[0].submit()"')
 sign_in = lambda error="": page(f'<form method="post" id="loginForm" action="/adfs/ls/?id=1"><span id="errorText">{error}</span><input id="u" name="UserName" type="email"><input name="Password" type="password"><input type="hidden" name="AuthMethod" value="FormsAuthentication"><input type="submit" value="Sign in" style="font-size:30px"></form>')
@@ -94,11 +116,21 @@ class Portal(Handler):
             if path.query == "reset": state.update(version="first", mode="ok", tries=0, looks=0); sessions.clear()
             return self.answer(json.dumps(state), "application/json")
         if path.path == "/home": return self.answer("<h1>Portal</h1>")
+        if path.path.startswith("/access/rs/report"):
+            if not self.signed_in(): return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
+            if path.path.endswith("/reporttemplates"): return self.answer(json.dumps(FORMS), "application/json")
+            return self.answer(reports[path.path.split("/")[-1]])
         state["looks"] += 1
         if state["mode"] == "down": return self.answer("maintenance", status=503)
-        if (self.headers.get("Cookie") or "").removeprefix("S=").split(";")[0] not in sessions: return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
+        if not self.signed_in(): return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
         self.answer(json.dumps({"entity": {"crewId": 4242, "activities": []}} if state["mode"] == "empty" else roster()), "application/json")
+    def signed_in(self): return (self.headers.get("Cookie") or "").removeprefix("S=").split(";")[0] in sessions
     def do_POST(self):
+        if self.path == "/access/rs/reportmanager/v1/generatereports":
+            form, id_ = json.loads(self.rfile.read(int(self.headers["Content-Length"]))), uuid.uuid4().hex
+            if not self.signed_in(): return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
+            reports[id_] = write_report(form)
+            return self.answer(json.dumps({"uri": f"{PORTAL}/access/rs/reports/{id_}", "mimeType": "text/html"}), "application/json")
         fields, id_ = self.body(), uuid.uuid4().hex
         if fields.get("SAMLResponse") != "a+b/=": return self.answer("bad relay", status=400)
         sessions.add(id_)

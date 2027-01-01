@@ -311,14 +311,14 @@ final class ChangesTests: XCTestCase {
 final class IdeasTests: XCTestCase {
     func testWakeUp() throws {
         let duties = try roster().coming(evening).map(\.duty)
-        let plan = WakePlan(report: duties[0].report, ready: 50, travel: 50)
-        XCTAssertEqual([home.time(plan.wake), home.time(plan.leave)], ["05:20", "06:10"])
-        let reminders = WakePlan.reminders(duties, ready: 50, travel: 50, now: evening, times: paris)
+        let plan = WakePlan(report: duties[0].report, ready: 50, travel: 40, early: 10)
+        XCTAssertEqual([plan.wake, plan.leave, plan.arrive].map(home.time), ["05:20", "06:10", "06:50"])
+        let reminders = WakePlan.reminders(duties, ready: 50, travel: 40, early: 10, now: evening, times: paris)
         // Five duties with a report time: Paris, Brussels, Lisbon, simulator, Dakar. Not the reserve.
         XCTAssertEqual(reminders.count, 10)
         XCTAssertEqual(reminders[0], Reminder(date: date("2026-12-15T05:20"), title: "Time to wake up", body: "AT 760 to CDG. Report at 08:00, your phone's time."))
         // Between waking up and leaving, only the second one is left.
-        XCTAssertEqual(WakePlan.reminders([duties[0]], ready: 50, travel: 50, now: date("2026-12-15T05:30")).map(\.title), ["Time to leave"])
+        XCTAssertEqual(WakePlan.reminders([duties[0]], ready: 50, travel: 40, early: 10, now: date("2026-12-15T05:30")).map(\.title), ["Time to leave"])
     }
 
     func testSaysWhichClock() {
@@ -597,6 +597,14 @@ final class LooksTests: XCTestCase {
         }
     }
 
+    func testReadsOnlyReports() {
+        XCTAssertNil(ReportTable.timetable("<h1>Maintenance</h1>"))
+        XCTAssertNil(ReportTable.crew("<h1>Maintenance</h1>"))
+        XCTAssertEqual(ReportTable.timetable("<table><tr><th>Flight</th><th>STD (UTC)</th></tr></table>"), [])
+        XCTAssertEqual(["738", "7M8", "7M4", "73H", "788", "E90", "AT7"].map(Reach.family), ["737", "737", "737", "737", "787", "Embraer", "ATR"])
+        XCTAssertEqual(["CDB", "OPL", "FO", "EF", "CC", "CA"].map(Reach.isCabin), [false, false, false, false, true, true])
+    }
+
     /// The sky behind an open duty: blue at the top, then the page's own white or black.
     @MainActor func testTheSky() throws {
         for scheme in [ColorScheme.light, .dark] {
@@ -670,6 +678,33 @@ final class PortalTests: XCTestCase {
         _ = try await portal.fetch(login)
         let state = try await control("mode=ok")
         XCTAssertEqual(state["tries"] as? Int, 1, "The second look must use the open session")
+    }
+
+    /// The timetable and the crews, asked for as the Reports page does, with the sign-in on the way.
+    func testTheFlightsOfAReserve() async throws {
+        _ = try await control("reset")
+        let portal = Portal(site: site), login = Login(user: "sami", password: good)
+        let forms = try await portal.reportForms(login)
+        XCTAssertEqual(forms.map(\.title), ["Crew on flight", "Timetable"])
+        let roster = try await portal.fetch(login)
+        let reserve = try XCTUnwrap(roster.duties.last { $0.kind == .standby }), reach = Reach(roster, flights: roster.flights)
+        XCTAssertEqual(reach, Reach(seat: "FO", families: ["737"]))
+        let all = try await portal.timetable(forms, from: Day(reserve.start, .gmt), to: Day(reserve.end, .gmt).next, at: "CMN", login)
+        XCTAssertEqual(all.count, 8)
+        // From the start of the reserve to 1 h 45 after its end, and only the 737.
+        let mine = reach.flights(all, for: reserve, now: reserve.start.addingTimeInterval(-86400))
+        XCTAssertEqual(mine.map { "\($0.number) \($0.to) \($0.aircraft)" }, ["780 CDG 738", "970 MAD 7M8", "401 RAK 738", "930 GVA 7M4"])
+        XCTAssertEqual(reach.flights(all, for: reserve, now: mine[1].start.addingTimeInterval(60)).map(\.number), ["401", "930"], "A flight that has left is no longer possible")
+
+        let crew = try await portal.crew(forms, of: mine[0], login)
+        XCTAssertEqual(crew.map { "\($0.mate.role) \($0.mate.name) \($0.id) \($0.tag)" }, ["CDB Chraibi Salma 7011 TRI", "FO Berrada Adam 7010 ", "CC Bennis Nadia 7002 ", "CA Tazi Karim 7003 ", "CA Fassi Lina 7004 "])
+        XCTAssertEqual(reach.colleagues(crew).map(\.id), ["7011", "7010"])
+        XCTAssertEqual(Reach(seat: "CA").colleagues(crew).map(\.id), ["7002", "7003", "7004"])
+        XCTAssertEqual(reach.sameSeat(crew).map(\.id), ["7010"])
+        let nobody = try await portal.crew(forms, of: mine[3], login)
+        XCTAssertEqual(nobody, [])
+        let state = try await control("mode=ok")
+        XCTAssertEqual(state["tries"] as? Int, 1, "The reports must use the open session")
     }
 
     func testAWrongPasswordIsSentOnce() async throws {

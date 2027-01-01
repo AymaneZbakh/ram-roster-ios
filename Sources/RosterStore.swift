@@ -28,6 +28,7 @@ enum Prefs {
     static var remind: Bool { isOn("remind", false) }
     static var ready: Int { number("ready", 50) }
     static var travel: Int { number("travel", 50) }
+    static var early: Int { number("early", 10) }
     static var appleCalendar: Bool { isOn("appleCalendar", false) }
 }
 
@@ -76,6 +77,7 @@ enum Disk {
     private(set) var readUpTo: Date
     let watch = LiveWatch()
     let crew: CrewBook
+    let possible = PossibleFlights()
     @ObservationIgnored private var portal = Portal()
 
     init() {
@@ -117,6 +119,7 @@ enum Disk {
         Vault.clear()
         Disk.clear()
         crew.clear()
+        possible.clear()
         WidgetRoster.clear()
         watch.stop()
         for choice in ["liveWatch", "watchOffered", "cardOffered"] { UserDefaults.standard.set(false, forKey: choice) }
@@ -165,16 +168,31 @@ enum Disk {
             let new = error as? PortalError ?? .offline
             let isNews = new != problem
             problem = new
-            if case .refused = new, var refused = self.login, refused == login {
-                refused.refused = true
-                Vault.save(refused)
-                self.login = refused
-            }
+            if case .refused = new, let login { refuse(login) }
             if new == .needsYou { waiting = login }
             // Once for an automatic look too, not again every minute.
             if byHand || isNews { end(.failed) }
             if isNews, self.login != nil, UIApplication.shared.applicationState != .active { tellInBackground(new) }
         }
+    }
+
+    /// A refused password is never sent again.
+    private func refuse(_ old: Login) {
+        guard var refused = login, refused == old else { return }
+        refused.refused = true
+        Vault.save(refused)
+        login = refused
+    }
+
+    /// Your seat and your aircraft, for the flights a reserve could be called for.
+    var reach: Reach { roster.map { Reach($0, flights: allFlights) } ?? Reach() }
+
+    func lookForFlights(_ duty: Duty) async {
+        // Never while the roster is being fetched: both could send the password at the same time.
+        while checking, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+        guard let login, !login.refused, problem != .needsYou, !Task.isCancelled else { return }
+        await possible.look(duty, reach, portal, login)
+        if case .refused? = possible.problems[PossibleFlights.key(duty)] { refuse(login) }
     }
 
     private func end(_ kind: Outcome.Kind) { outcome = Outcome(kind: kind, number: outcome.number + 1) }
@@ -193,7 +211,7 @@ enum Disk {
         let found = old.map { new.changes(since: $0, now: now) } ?? []
         // Another pilot's login: nothing of the first one stays.
         let stays = samePilot || roster == nil
-        if !stays { crew.clear() }
+        if !stays { crew.clear(); possible.clear() }
         let history = Array((found + (stays ? changes : [])).prefix(200))
         var past = stays ? flown : [:]
         for flight in (old?.flights ?? []) + new.flights where flight.end < now {
@@ -219,7 +237,7 @@ enum Disk {
             WidgetCenter.shared.reloadAllTimelines()
         }
         await Countdown.update(coming, on: Prefs.countdown, times: Prefs.times)
-        await Alerts.plan(Prefs.remind ? WakePlan.reminders(coming.map(\.duty), ready: Prefs.ready, travel: Prefs.travel, now: now) : [])
+        await Alerts.plan(Prefs.remind ? WakePlan.reminders(coming.map(\.duty), ready: Prefs.ready, travel: Prefs.travel, early: Prefs.early, now: now) : [])
         // On its own: a slow answer of the service must not hold up the next look.
         Task { await crew.sync(roster) }
         if Prefs.appleCalendar, let roster { await AppleCalendar.shared.sync(roster) }

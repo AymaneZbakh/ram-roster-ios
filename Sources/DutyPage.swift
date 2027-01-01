@@ -18,6 +18,7 @@ struct DutyPage: View {
     @State private var weather: [String: Metar] = [:]
     @AppStorage("ready") private var ready = 50
     @AppStorage("travel") private var travel = 50
+    @AppStorage("early") private var early = 10
 
     private var duty: Duty? { store.roster?.duties.first { $0.id == id } }
 
@@ -153,7 +154,7 @@ struct DutyPage: View {
     @ViewBuilder private func details(_ duty: Duty) -> some View {
         HStack(spacing: 10) {
             if duty.mustReport, duty.report > Now.date {
-                action(here("Wake up, phone's time"), Times(utc: false).time(WakePlan(report: duty.report, ready: ready, travel: travel).wake), "alarm") { extra = .wake }
+                action(here("Wake up, phone's time"), Times(utc: false).time(WakePlan(report: duty.report, ready: ready, travel: travel, early: early).wake), "alarm") { extra = .wake }
             }
             action("Family", "Send times", "bubble.left") { extra = .family }
         }
@@ -169,6 +170,7 @@ struct DutyPage: View {
                 .padding(18)
             }
         }
+        if duty.kind == .standby, duty.end.addingTimeInterval(Reach.after) > Now.date { PossibleView(duty: duty, times: times) }
         let codes = airports(duty), weather = self.weather.isEmpty ? Weather.kept(codes.compactMap(Airports.icao)) : self.weather
         let places = codes.filter { weather[Airports.icao($0) ?? ""] != nil }
         if !places.isEmpty {

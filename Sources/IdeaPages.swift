@@ -82,11 +82,12 @@ struct WakePage: View {
     let duty: Duty
     @AppStorage("ready") private var ready = 50
     @AppStorage("travel") private var travel = 50
+    @AppStorage("early") private var early = 10
     @AppStorage("remind") private var remind = false
     @State private var refused = false
 
     var body: some View {
-        let plan = WakePlan(report: duty.report, ready: ready, travel: travel), phone = Times(utc: false)
+        let plan = WakePlan(report: duty.report, ready: ready, travel: travel, early: early), phone = Times(utc: false)
         let zulu = Times(utc: true), differs = zulu.time(plan.report) != phone.time(plan.report)
         SheetPage(title: "Wake-up planner") {
             // The rest of the app may be in UTC. An alarm set an hour wrong is the one mistake this page must not cause.
@@ -104,13 +105,17 @@ struct WakePage: View {
                 Line()
                 line("Leave home", phone.time(plan.leave))
                 Line()
+                line("Arrive at airport", phone.time(plan.arrive))
+                Line()
                 line("Report\(duty.steps.first.map { " at \($0.from)" } ?? "")", phone.time(plan.report), note: differs ? "\(zulu.time(plan.report)) UTC" : "")
             }
             .padding(.top, 10)
             Card {
                 stepper("To get ready", $ready)
                 Line()
-                stepper("Travel", $travel)
+                stepper("Drive to airport", $travel)
+                Line()
+                stepper("At airport before report", $early)
                 Line()
                 Setting(title: "Remind me", note: "At \(phone.time(plan.wake)) and \(phone.time(plan.leave)), and before every duty") {
                     Toggle("Remind me", isOn: Binding { remind } set: { $0 ? allow() : (remind = false) }).labelsHidden().tint(Color.brand)
@@ -120,7 +125,7 @@ struct WakePage: View {
             Text(here("If a refresh brings a new report time, the reminders move with it. They are notifications, silent when your phone is: keep your usual alarm.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 14)
         }
         .presentationDetents([.large])
-        .onChange(of: [ready, travel, remind ? 1 : 0]) { Task { await store.spread() } }
+        .onChange(of: [ready, travel, early, remind ? 1 : 0]) { Task { await store.spread() } }
         .alert("Notifications are off", isPresented: $refused) {
             Button("Open Settings") { openSettings() }
             Button("Cancel", role: .cancel) {}

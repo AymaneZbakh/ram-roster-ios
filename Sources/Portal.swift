@@ -182,6 +182,44 @@ final class Portal: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         throw PortalError.needsYou
     }
 
+    // MARK: Reports
+
+    /// The forms on the Reports page of the portal.
+    func reportForms(_ login: Login?) async throws -> [ReportForm] {
+        let json = try await self.json(URLRequest(url: reports("reporttemplates")), login)
+        guard let forms = ReportForm.read(json) else { throw PortalError.unreadable }
+        return forms
+    }
+
+    /// Has the portal write a report, then reads it.
+    func report(_ form: Data, _ login: Login?) async throws -> String {
+        var request = URLRequest(url: reports("generatereports"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = form
+        let json = try await self.json(request, login)
+        guard let address = json["uri"] as? String, let url = URL(string: address, relativeTo: site.roster)?.absoluteURL, site.isPortal(url) else { throw PortalError.unreadable }
+        return try await load(URLRequest(url: url)).body
+    }
+
+    private func reports(_ name: String) -> URL { URL(string: "/access/rs/reportmanager/v1/\(name)", relativeTo: site.roster)!.absoluteURL }
+
+    /// A closed session answers with a web page instead. Then the app signs in once and asks again.
+    private func json(_ request: URLRequest, _ login: Login?) async throws -> [String: Any] {
+        var asked = request
+        asked.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+        asked.setValue("application/json", forHTTPHeaderField: "Accept")
+        let call = asked
+        func ask() async throws -> [String: Any]? { try JSONSerialization.jsonObject(with: Data(await load(call).body.utf8)) as? [String: Any] }
+        func answer() async throws -> [String: Any]? {
+            do { return try await ask() } catch let error as PortalError { throw error } catch { return nil }
+        }
+        if let json = try await answer() { return json }
+        _ = try await fetch(login)
+        guard let json = try await answer() else { throw PortalError.unreadable }
+        return json
+    }
+
     private func rosterPage() async throws -> (url: URL, body: String) { try await load(URLRequest(url: site.roster)) }
 
     private func send(_ url: URL, _ fields: [[String]]) async throws -> (url: URL, body: String) {

@@ -241,12 +241,15 @@ final class UsingTheAppTests: AppCase {
         XCTAssertTrue(app.staticTexts["wake time"].waitForExistence(timeout: 10))
         see("Your phone's time")
         let before = app.staticTexts["wake time"].label
-        app.buttons["More, Travel"].tap()
-        sleep(1)
-        XCTAssertNotEqual(app.staticTexts["wake time"].label, before)
-        app.buttons["Less, Travel"].tap()
-        sleep(1)
-        XCTAssertEqual(app.staticTexts["wake time"].label, before)
+        see("Arrive at airport")
+        for name in ["Drive to airport", "At airport before report"] {
+            app.buttons["More, \(name)"].tap()
+            sleep(1)
+            XCTAssertNotEqual(app.staticTexts["wake time"].label, before, name)
+            app.buttons["Less, \(name)"].tap()
+            sleep(1)
+            XCTAssertEqual(app.staticTexts["wake time"].label, before, name)
+        }
         app.switches["Remind me"].firstMatch.tap()
         sleep(1)
         picture("09 wake up")
@@ -305,6 +308,16 @@ final class UsingTheAppTests: AppCase {
         open("Reserve 3")
         for words in ["On reserve with you", "Omar Idrissi", "Hicham Sefrioui", "FO", "Sara Kettani"] { see(words) }
         picture("29 reserve")
+        // The flights it could be called for: the 737 only, with the pilots only.
+        for words in ["Possible flights", "For you: 737, FO", "CMN → CDG", "FO Berrada Adam", "No FO listed", "CMN → GVA", "No crew shown yet"] { see(words, 30) }
+        for words in ["CMN → JFK", "CMN → MXP", "CMN → ORY", "15:46"] { XCTAssertFalse(anything(words).exists, words) }
+        let flight = app.buttons.matching(NSPredicate(format: "label CONTAINS 'CMN → CDG' AND label CONTAINS 'AT 780'")).firstMatch
+        for _ in 0..<4 where !flight.isHittable { app.swipeUp(velocity: .slow) }
+        flight.tap()
+        see("Chraibi Salma")
+        XCTAssertFalse(anything("Bennis Nadia").exists, "A pilot does not see the cabin crew here")
+        sleep(1)
+        picture("29b reserve, flight open")
         close()
         open("Simulator")
         for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "CDB"] { see(words) }
