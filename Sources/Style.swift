@@ -153,10 +153,12 @@ struct Dot: View {
 
 struct Badge: View {
     let text: String
+    /// Blue instead of amber.
+    var calm = false
 
     var body: some View {
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(Color.amberText)
-            .padding(.horizontal, 8).padding(.vertical, 2).background(Color.amberCard, in: Capsule())
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(calm ? Color.seaText : Color.amberText)
+            .padding(.horizontal, 8).padding(.vertical, 2).background(calm ? Color.seaCard : Color.amberCard, in: Capsule())
     }
 }
 

@@ -87,7 +87,7 @@ actor AppleCalendar {
 
     /// The pilots, the examiner of a simulator and the purser, with their crew numbers.
     private static func lines(_ crew: [Mate]) -> [String] {
-        ["CDB", "OPL", "FO", "EF", "CC"].flatMap { position in crew.filter { $0.position == position } }.map { "\($0.position): \($0.name.uppercased()) (\($0.id))" }
+        ["CDB", "OPL", "FO", "EP", "EF", "CC"].flatMap { position in crew.filter { $0.position == position } }.map { "\($0.position): \($0.name.uppercased()) (\($0.id))" }
     }
 
     func sync(_ roster: Roster) {

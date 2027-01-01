@@ -63,6 +63,17 @@ final class RosterTests: XCTestCase {
         XCTAssertEqual(reserve.crew.count, 2)
     }
 
+    /// RAM says who instructs and who is trained. That a colleague asked for the flight is theirs to tell.
+    func testReadsWhoInstructsAndWhoIsTrained() throws {
+        let tags = #","trainingTags":[{"id":"I","descr":"Instructor","crewIds":["7001"]},{"id":"S","crewIds":[7004]},{"id":"T","crewIds":["7004"]},{"id":"CL","crewIds":["7006"]},{"id":"REQUEST_CBR","crewIds":["7003"]}]"#
+        let step = try XCTUnwrap(made(flight("2026-12-15T08:00", "2026-12-15T11:05", more: tags)).flights.first)
+        XCTAssertEqual(step.tags, ["7001": "Instructor", "7004": "Trainee", "7006": "Trainee"])
+        XCTAssertNil(try made(flight("2026-12-15T08:00", "2026-12-15T11:05")).flights.first?.tags)
+        // RAM writes a pilot in training as EP.
+        let trainee = Mate(id: "7010", first: "Adam", last: "Berrada", position: "EP")
+        XCTAssertEqual([trainee.role, String(trainee.isPilot)], ["FO", "true"])
+    }
+
     /// After an update of the app, the roster saved by the version before still opens without a connection.
     func testOpensARosterSavedByAnOlderVersion() throws {
         let now = try roster()
@@ -705,6 +716,40 @@ final class PortalTests: XCTestCase {
         XCTAssertEqual(nobody, [])
         let state = try await control("mode=ok")
         XCTAssertEqual(state["tries"] as? Int, 1, "The reports must use the open session")
+    }
+
+    /// Flights and crews as the page gets them: asked for once, several crews at a time, and the flights still there after a restart.
+    @MainActor func testTheFlightsAreKeptAndTheNamesAreNot() async throws {
+        _ = try await control("reset")
+        let portal = Portal(site: site), login = Login(user: "sami", password: good)
+        let roster = try await portal.fetch(login)
+        let reserve = try XCTUnwrap(roster.duties.last { $0.kind == .standby }), reach = Reach(roster, flights: roster.flights), key = PossibleFlights.key(reserve)
+        let possible = PossibleFlights(), before = reserve.start.addingTimeInterval(-3600)
+        possible.clear()
+        defer { possible.clear() }
+        // The look ahead and the page at the same moment share one request.
+        async let ahead = possible.prepare(reserve, portal, login)
+        await possible.look(reserve, reach, portal, login, now: before)
+        let trouble = await ahead
+        XCTAssertNil(trouble)
+        XCTAssertNil(possible.problems[key])
+        let look = try XCTUnwrap(possible.looks[key]), mine = reach.flights(look.flights, for: reserve, now: before)
+        XCTAssertEqual(mine.map { look.crews[$0.id]?.seats.count }, [2, 3, 1, 0])
+        XCTAssertEqual(mine.filter { look.crews[$0.id].map(reach.misses) == true }.map(\.number), ["401"], "Only the flight with a crew but no FO. The one without any crew is not known")
+        let first = try await control("mode=ok")
+        XCTAssertEqual([first["reports"] as? Int, first["tries"] as? Int], [5, 1], "One timetable and four crews, with one sign-in")
+
+        // Again at once: nothing is asked for.
+        await possible.look(reserve, reach, portal, login, now: before)
+        let second = try await control("mode=ok")
+        XCTAssertEqual(second["reports"] as? Int, 5)
+
+        let later = PossibleFlights()
+        XCTAssertEqual(later.looks[key]?.flights, look.flights)
+        XCTAssertEqual(later.looks[key]?.crews.isEmpty, true)
+        let file = try String(contentsOf: URL.applicationSupportDirectory.appending(path: "Roster/\(PossibleFlights.file)"), encoding: .utf8).lowercased()
+        XCTAssertTrue(file.contains("rak"))
+        for name in ["chraibi", "berrada", "7011", "sefrioui"] { XCTAssertFalse(file.contains(name), "\(name) was written to a file") }
     }
 
     func testAWrongPasswordIsSentOnce() async throws {

@@ -195,7 +195,7 @@ struct DutyPage: View {
             Card {
                 ForEach(crew.mates) { mate in
                     let isMe = mate.id == store.roster?.crewId
-                    Button { extra = .colleague(mate) } label: { MateView(mate: mate, isMe: isMe, hasNumber: !isMe && store.crew.hasNumber(mate)) }.buttonStyle(.plain).disabled(isMe)
+                    Button { extra = .colleague(mate) } label: { MateView(mate: mate, isMe: isMe, tag: crew.tags[mate.id] ?? "", hasNumber: !isMe && store.crew.hasNumber(mate)) }.buttonStyle(.plain).disabled(isMe)
                     if mate.id != crew.mates.last?.id { Line() }
                 }
             }
@@ -227,17 +227,17 @@ struct DutyPage: View {
     }
 
     /// Flights with the same people share one card.
-    private func crews(_ duty: Duty) -> [(title: String, mates: [Mate])] {
-        let order = ["CDB", "OPL", "FO", "EF", "CC", "CA"], me = store.roster?.crewId
+    private func crews(_ duty: Duty) -> [(title: String, mates: [Mate], tags: [String: String])] {
+        let order = ["CDB", "OPL", "FO", "EP", "EF", "CC", "CA"], me = store.roster?.crewId
         func sorted(_ crew: [Mate]) -> [Mate] {
             crew.enumerated().sorted { (order.firstIndex(of: $0.element.position) ?? 9, $0.offset) < (order.firstIndex(of: $1.element.position) ?? 9, $1.offset) }.map(\.element)
         }
-        var found: [(title: String, mates: [Mate])] = []
+        var found: [(title: String, mates: [Mate], tags: [String: String])] = []
         for flight in duty.flights where !flight.crew.isEmpty && !flight.cancelled {
-            let mates = sorted(flight.crew)
-            if let n = found.firstIndex(where: { Set($0.mates) == Set(mates) }) { found[n].title += ", \(flight.number)" } else { found.append((flight.number, mates)) }
+            let mates = sorted(flight.crew), tags = flight.tags ?? [:]
+            if let n = found.firstIndex(where: { Set($0.mates) == Set(mates) && $0.tags == tags }) { found[n].title += ", \(flight.number)" } else { found.append((flight.number, mates, tags)) }
         }
-        if duty.flights.isEmpty, duty.crew.contains(where: { $0.id != me }) { found.append(("", sorted(duty.crew.filter { duty.kind != .standby || $0.id != me }))) }
+        if duty.flights.isEmpty, duty.crew.contains(where: { $0.id != me }) { found.append(("", sorted(duty.crew.filter { duty.kind != .standby || $0.id != me }), [:])) }
         return found
     }
 }
@@ -339,6 +339,7 @@ struct WeatherLine: View {
 struct MateView: View {
     let mate: Mate
     var isMe = false
+    var tag = ""
     var hasNumber = false
 
     var body: some View {
@@ -348,6 +349,7 @@ struct MateView: View {
                 if !mate.id.isEmpty { Text(mate.id).font(.footnote.monospacedDigit()).foregroundStyle(.secondary).accessibilityLabel("Matricule \(mate.id)") }
             }
             Spacer(minLength: 8)
+            if !tag.isEmpty { Badge(text: tag, calm: tag == "Instructor").fixedSize() }
             if hasNumber { Image(systemName: "phone.fill").font(.subheadline).foregroundStyle(Color.brandText).accessibilityLabel("Has a number") }
             Text(mate.role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).opacity(isMe ? 0 : 1).accessibilityHidden(true)

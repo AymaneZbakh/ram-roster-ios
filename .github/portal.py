@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 PORTAL, LOGIN = "http://localhost:8765", "http://localhost:8766"
 GOOD = "good \"word' of\\pass&=+"
-state = {"version": "first", "mode": "ok", "tries": 0, "looks": 0}
+state = {"version": "first", "mode": "ok", "tries": 0, "looks": 0, "reports": 0}
 sessions = set()
 today = datetime.fromisoformat(sys.argv[1] if len(sys.argv) > 1 else "2026-12-14").replace(tzinfo=timezone.utc)
 
@@ -15,6 +15,7 @@ ME = {"crewId": "4242", "givenNames": "SAMI", "surname": "TESTEUR", "position": 
 CREW = [("7001", "YOUSSEF", "ALAMI", "CDB"), ("7002", "NADIA", "BENNIS", "CC"), ("7003", "KARIM", "TAZI", "CA"), ("7004", "LINA", "FASSI", "CA")]
 OTHER = [("7005", "OMAR", "IDRISSI", "CDB"), ("7006", "SARA", "KETTANI", "CC"), ("7003", "KARIM", "TAZI", "CA"), ("7007", "AMINE", "RAMI", "CA")]
 WAITING = [("7005", "OMAR", "IDRISSI", "CDB"), ("7008", "HICHAM", "SEFRIOUI", "OPL"), ("7006", "SARA", "KETTANI", "CC")]
+TAGS = [{"id": "I", "descr": "Instructor", "crewIds": ["7001"]}, {"id": "S", "descr": "Trainee cabin", "crewIds": ["7004"]}, {"id": "REQUEST_CBR", "descr": "Requested by crew in CBR", "crewIds": ["7003"]}]
 EXAMINER = ("7009", "REDA", "LAHLOU", "EF")
 crew = lambda people: [{"crewId": i, "givenNames": g, "surname": s, "position": p, "base": "CMN"} for i, g, s, p in people] + [ME]
 
@@ -55,7 +56,7 @@ def roster():
         ground(-6, "06:00", 480, "RV3", "SBH", "RESERVE 3", isStandby=True),
         trip(report(-4, "15:00"), leg(-4, "16:00", 560, "CMN", "ALG", 125, "7M8", "CNMAX"), stay(-4, "18:35", 800, "ALG", "CREW HOTEL ALGIERS"), leg(-3, "09:00", 561, "ALG", "CMN", 130, "7M8", "CNMAX")),
         whole(0, "OFF", "JOUR OFF"),
-        trip(report(1, "07:00"), leg(1, "08:00", 760, "CMN", "CDG", 185), stay(1, "11:35", 1165, "CDG", "Hotel Test CR7 - COCKPIT CREW BOOKING"), report(2, "07:00", "CDG"), leg(2, "08:00", 761, "CDG", "CMN", 190, "7M8", "CNMAX")),
+        trip(report(1, "07:00"), leg(1, "08:00", 760, "CMN", "CDG", 185, trainingTags=TAGS), stay(1, "11:35", 1165, "CDG", "Hotel Test CR7 - COCKPIT CREW BOOKING"), report(2, "07:00", "CDG"), leg(2, "08:00", 761, "CDG", "CMN", 190, "7M8", "CNMAX", trainingTags=TAGS)),
         ground(5, "06:00", 480, "RV3", "SBH", "RESERVE 3", isStandby=True, assignedCrew=crew(WAITING)),
         trip(report(6, "08:40" if late else "08:00"), leg(6, "09:40" if late else "09:00", 832, "CMN", "BRU", 205, people=OTHER), leg(6, "14:00" if late else "13:20", 833, "BRU", "CMN", 210, people=OTHER)),
         trip(report(8, "13:00"), leg(8, "14:00", 982, "CMN", "LIS", 96), stay(8, "16:06", 1014, "LIS", "CREW HOTEL LISBON"), report(9, "09:00", "LIS"), leg(9, "10:00", 983, "LIS", "CMN", 90)),
@@ -69,7 +70,7 @@ def roster():
 
 # The flights around the reserve of day 5, from 06:00 to 14:00: number, day, time, destination, minutes, aircraft, people.
 TRAINEE, TEACHER = ("7010", "ADAM", "BERRADA", "OPL"), ("7011", "SALMA", "CHRAIBI", "CDB TRI")
-TIMETABLE = [(700, 5, "05:30", "ORY", 170, "738", CREW), (780, 5, "07:30", "CDG", 185, "738", [TEACHER, TRAINEE, *CREW[1:]]), (200, 5, "08:00", "JFK", 480, "788", CREW), (970, 5, "08:15", "MAD", 110, "7M8", [OTHER[0], WAITING[1], *OTHER[1:]]),
+TIMETABLE = [(700, 5, "05:30", "ORY", 170, "738", CREW), (780, 5, "07:30", "CDG", 185, "738", [TEACHER, TRAINEE, *CREW[1:]]), (200, 5, "08:00", "JFK", 480, "788", CREW), (970, 5, "08:15", "MAD", 110, "7M8", [OTHER[0], WAITING[1], ("7012", "KARIM", "DAHBI", "OPL"), *OTHER[1:]]),
              (950, 5, "10:00", "MXP", 180, "E90", CREW), (401, 5, "12:50", "RAK", 50, "738", CREW), (930, 5, "15:45", "GVA", 180, "7M4", []), (834, 5, "15:46", "BRU", 200, "738", CREW)]
 reports = {}
 FORMS = {"reportTemplates": [
@@ -113,7 +114,7 @@ class Portal(Handler):
             tell = lambda *words: subprocess.run(["xcrun", "simctl", "spawn", os.environ["SIM"], "notifyutil", *words], timeout=20)
             if face == "enroll": tell("-s", "com.apple.BiometricKit.enrollmentChanged", "1"); tell("-p", "com.apple.BiometricKit.enrollmentChanged")
             if face == "match": tell("-p", "com.apple.BiometricKit_Sim.pearl.match")
-            if path.query == "reset": state.update(version="first", mode="ok", tries=0, looks=0); sessions.clear()
+            if path.query == "reset": state.update(version="first", mode="ok", tries=0, looks=0, reports=0); sessions.clear()
             return self.answer(json.dumps(state), "application/json")
         if path.path == "/home": return self.answer("<h1>Portal</h1>")
         if path.path.startswith("/access/rs/report"):
@@ -132,6 +133,7 @@ class Portal(Handler):
             if not self.signed_in(): return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
             # The real portal does the same: a form must bring back the code given out at sign-in.
             if self.headers.get("X-XSRF-TOKEN") != self.cookies().get("XSRF-TOKEN"): return self.answer("Forbidden CSRF", status=403)
+            state["reports"] += 1
             reports[id_] = write_report(form)
             return self.answer(json.dumps({"uri": f"{PORTAL}/access/rs/reports/{id_}", "mimeType": "text/html"}), "application/json")
         fields, id_ = self.body(), uuid.uuid4().hex

@@ -235,6 +235,8 @@ final class UsingTheAppTests: AppCase {
         sleep(1)
         see("Youssef Alami, Matricule 7001")
         see("FO")
+        see("Instructor")
+        see("Trainee")
         picture("08 duty lower")
         app.swipeDown()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wake up'")).firstMatch.tap()
@@ -318,6 +320,13 @@ final class UsingTheAppTests: AppCase {
         XCTAssertFalse(anything("Bennis Nadia").exists, "A pilot does not see the cabin crew here")
         sleep(1)
         picture("29b reserve, flight open")
+        see("2 FOs, maybe training")
+        for _ in 0..<4 where !app.buttons["Without FO"].isHittable { app.swipeDown(velocity: .slow) }
+        app.buttons["Without FO"].tap()
+        see("CMN → RAK")
+        for words in ["CMN → MAD", "CMN → GVA"] { XCTAssertFalse(anything(words).exists, words) }
+        sleep(1)
+        picture("29c reserve, without FO")
         close()
         open("Simulator")
         for words in ["Reda Lahlou", "Examiner", "Youssef Alami", "CDB"] { see(words) }

@@ -137,6 +137,7 @@ final class Portal: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         self.site = site
         let setup = URLSessionConfiguration.ephemeral
         setup.timeoutIntervalForRequest = 30
+        setup.httpMaximumConnectionsPerHost = 6
         setup.requestCachePolicy = .reloadIgnoringLocalCacheData
         setup.httpAdditionalHeaders = ["User-Agent": "RAMRoster/1.0", "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"]
         cookies = setup.httpCookieStorage!

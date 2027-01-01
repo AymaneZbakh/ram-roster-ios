@@ -8,11 +8,12 @@ struct Mate: Codable, Hashable, Identifiable {
     var position: String
 
     var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
-    var isPilot: Bool { ["CDB", "OPL", "FO"].contains(position) }
+    var isPilot: Bool { ["CDB", "OPL", "FO", "EP"].contains(position) }
 
     var role: String {
         switch position {
-        case "OPL": "FO"
+        // EP is a pilot in training, in the seat of an FO.
+        case "OPL", "EP": "FO"
         case "EF": "Examiner"
         case "DH": "Passenger"
         default: position
@@ -41,6 +42,8 @@ struct Step: Codable, Hashable {
     var crew: [Mate] = []
     var hotel = ""
     var label = ""
+    /// Who instructs and who is trained, by matricule. Not there in a roster saved by an older version of the app.
+    var tags: [String: String]?
 
     var minutes: Int { Int(end.timeIntervalSince(start) / 60) }
     /// How much of it is behind, from 0 to 1, by its times. Nothing before and after.
@@ -159,6 +162,16 @@ private func times(_ json: [String: Any]) -> (start: Date, end: Date)? {
 
 private func people(_ json: [String: Any]) -> [Mate] { (json["assignedCrew"] as? [[String: Any]] ?? []).map(person) }
 
+/// "I" instructs, "T", "S" and "CL" are trained. RAM's other tags, such as a flight a colleague asked for, stay private.
+private func trainingTags(_ json: [String: Any]) -> [String: String]? {
+    var found: [String: String] = [:]
+    for tag in json["trainingTags"] as? [[String: Any]] ?? [] {
+        guard let word = ["I": "Instructor", "T": "Trainee", "S": "Trainee", "CL": "Trainee"][text(tag["id"]).uppercased()] else { continue }
+        for id in (tag["crewIds"] as? [Any] ?? []).map(text) where !id.isEmpty { found[id] = word }
+    }
+    return found.isEmpty ? nil : found
+}
+
 private func person(_ json: [String: Any]) -> Mate {
     let position = json["position"]
     return Mate(id: text(json["crewId"]), first: text(json["givenNames"]).capitalized, last: text(json["surname"]).capitalized,
@@ -250,6 +263,7 @@ private extension Step {
         let role = json["role"] as? [String: Any]
         passenger = role?["isPassive"] as? Bool == true || text(role?["id"]) == "DH"
         crew = people(json)
+        tags = trainingTags(json)
         if let place = json["hotel"] as? [String: Any] {
             // "CREW HOTEL PARIS" reads better as "Crew Hotel Paris". A name with small letters stays as RAM wrote it.
             hotel = text(place["name"])

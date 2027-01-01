@@ -77,7 +77,7 @@ enum Disk {
     private(set) var readUpTo: Date
     let watch = LiveWatch()
     let crew: CrewBook
-    let possible = PossibleFlights()
+    let possible: PossibleFlights
     @ObservationIgnored private var portal = Portal()
 
     init() {
@@ -90,6 +90,7 @@ enum Disk {
         }
         #endif
         crew = CrewBook()
+        possible = PossibleFlights()
         roster = Disk.read("roster.json")
         changes = Disk.read("changes.json") ?? []
         flown = Disk.read("flown.json") ?? [:]
@@ -164,6 +165,7 @@ enum Disk {
             if byHand { Task { await crew.sync(new, byHand: true) } }
             if !found.isEmpty, Prefs.alerts { Alerts.send(found, Prefs.times) }
             await spread()
+            if let login { Task { await prepareReserve(login) } }
         } catch {
             let new = error as? PortalError ?? .offline
             let isNews = new != problem
@@ -186,6 +188,14 @@ enum Disk {
 
     /// Your seat and your aircraft, for the flights a reserve could be called for.
     var reach: Reach { roster.map { Reach($0, flights: allFlights) } ?? Reach() }
+
+    /// The flights of a reserve of the next 24 hours are fetched before you open it.
+    private func prepareReserve(_ login: Login) async {
+        let now = Now.date
+        guard UIApplication.shared.applicationState == .active,
+              let duty = roster?.duties.first(where: { $0.kind == .standby && $0.end.addingTimeInterval(Reach.after) > now && $0.start < now.addingTimeInterval(86400) }) else { return }
+        if case .refused? = await possible.prepare(duty, portal, login) { refuse(login) }
+    }
 
     func lookForFlights(_ duty: Duty) async {
         // Never while the roster is being fetched: both could send the password at the same time.

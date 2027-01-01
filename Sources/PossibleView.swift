@@ -8,13 +8,19 @@ struct PossibleView: View {
     let times: Times
     @State private var open: String?
     @State private var asking = false
+    @State private var onlyMissing = false
 
     var body: some View {
         let reach = store.reach, key = PossibleFlights.key(duty), look = store.possible.looks[key], problem = store.possible.problems[key]
-        let flights = reach.flights(look?.flights ?? [], for: duty, now: Now.date)
+        let all = reach.flights(look?.flights ?? [], for: duty, now: Now.date), known = all.filter { look?.crews[$0.id] != nil }.count
+        let canMiss = !reach.seat.isEmpty && !reach.isCabin
+        let flights = canMiss && onlyMissing ? all.filter { look?.crews[$0.id].map(reach.misses) ?? false } : all
         VStack(alignment: .leading, spacing: 0) {
             Heading(title: "Possible flights", note: reach.words.isEmpty ? "" : "For you: \(reach.words)") {
                 if asking { ProgressView().accessibilityLabel("Looking for flights") }
+            }
+            if canMiss, !all.isEmpty {
+                GlassSwitch(options: [false, true], selection: $onlyMissing) { $0 ? "Without \(reach.seat)" : "All" }.accessibilityLabel("Flights to show").padding(.bottom, 12)
             }
             if !flights.isEmpty {
                 Card {
@@ -30,6 +36,10 @@ struct PossibleView: View {
                     if problem != .needsYou { Button("Try again") { Task { await ask() } }.font(.footnote.weight(.semibold)).padding(.top, 6).disabled(asking) }
                 } else if look == nil {
                     Text(asking ? "Looking for flights…" : "The flights are not loaded yet.")
+                } else if known < all.count, asking, !reach.seat.isEmpty {
+                    Text("Crews read: \(known) of \(all.count)")
+                } else if flights.isEmpty, !all.isEmpty {
+                    Text("No flight without \(reach.seat == "FO" ? "an" : "a") \(reach.seat) in these hours, as far as RAM shows its crews.")
                 } else if flights.isEmpty {
                     Text("RAM's timetable shows no flight for you in these hours.")
                 } else {
@@ -56,8 +66,9 @@ struct PossibleView: View {
         }
     }
 
-    private func line(_ flight: OpenFlight, _ crew: [Seat]?, _ reach: Reach) -> some View {
-        let isOpen = open == flight.id, people = crew ?? []
+    private func line(_ flight: OpenFlight, _ crew: PossibleFlights.Crew?, _ reach: Reach) -> some View {
+        let isOpen = open == flight.id, people = crew?.seats ?? []
+        let isTraining = !reach.isCabin && people.filter { $0.mate.role == "FO" }.count > 1
         return VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeOut(duration: 0.25)) { open = isOpen ? nil : flight.id } } label: {
                 HStack(alignment: .top, spacing: 12) {
@@ -66,6 +77,7 @@ struct PossibleView: View {
                         Text("\(flight.from) → \(flight.to)").fontWeight(.semibold)
                         Text("\(flight.carrier) \(flight.number), \(flight.aircraft), lands \(times.time(flight.end))").font(.footnote).foregroundStyle(.secondary)
                         if !isOpen, let crew { summary(crew, reach) }
+                        if isTraining { Badge(text: "2 FOs, maybe training").padding(.top, 2) }
                     }
                     Spacer(minLength: 0)
                     if !people.isEmpty {
@@ -99,9 +111,9 @@ struct PossibleView: View {
     }
 
     /// Who has your seat now. Several cabin crew share a seat name, so they are only counted.
-    @ViewBuilder private func summary(_ crew: [Seat], _ reach: Reach) -> some View {
-        let same = reach.sameSeat(crew)
-        if crew.isEmpty {
+    @ViewBuilder private func summary(_ crew: PossibleFlights.Crew, _ reach: Reach) -> some View {
+        let same = reach.sameSeat(crew.seats)
+        if crew.isUnknown {
             Text("No crew shown yet").font(.footnote).foregroundStyle(.secondary)
         } else if reach.isCabin {
             Text("\(same.count) \(reach.seat) listed").font(.footnote).foregroundStyle(.secondary)

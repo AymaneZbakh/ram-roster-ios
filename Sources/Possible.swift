@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// A flight of RAM's timetable, which a reserve could be called for.
-struct OpenFlight: Hashable, Identifiable {
+struct OpenFlight: Hashable, Identifiable, Codable {
     var number: String
     var carrier: String
     var from: String
@@ -67,6 +67,8 @@ struct Reach: Hashable {
     /// Pilots see pilots, cabin crew see cabin crew.
     func colleagues(_ crew: [Seat]) -> [Seat] { seat.isEmpty ? [] : crew.filter { Self.isCabin($0.mate.position) == isCabin } }
     func sameSeat(_ crew: [Seat]) -> [Seat] { crew.filter { $0.mate.role == seat } }
+    /// RAM names a crew, and nobody of it has your seat. Cabin crew share theirs, so for them this says nothing.
+    func misses(_ crew: PossibleFlights.Crew) -> Bool { !isCabin && !seat.isEmpty && !crew.isUnknown && sameSeat(crew.seats).isEmpty }
 }
 
 // MARK: Reading the reports of CrewAccess
@@ -121,18 +123,18 @@ enum ReportTable {
 }
 
 /// The form of one report: RAM's own number for it and the values it asks for.
-struct ReportForm: Equatable, Sendable {
-    struct Field: Equatable, Sendable { var name: String, label: String, type: String, value: String }
+struct ReportForm: Equatable, Sendable, Codable {
+    struct Field: Equatable, Sendable, Codable { var name: String, label: String, type: String, value: String }
 
     var title: String
     var id: String
     var idIsNumber = false
     var fields: [Field]
 
-    /// The list also holds the names of everybody at RAM. Only the forms are kept.
+    /// The list also holds the names of everybody at RAM. Only the two forms used here are kept.
     static func read(_ json: [String: Any]) -> [ReportForm]? {
         (json["reportTemplates"] as? [[String: Any]])?.compactMap { form in
-            guard let title = form["displayName"] as? String, let id = form["templateId"] else { return nil }
+            guard let title = form["displayName"] as? String, ["timetable", "crew on flight"].contains(title.lowercased()), let id = form["templateId"] else { return nil }
             let fields = (form["parameters"] as? [[String: Any]] ?? []).compactMap { field -> Field? in
                 guard let name = field["name"] as? String else { return nil }
                 return Field(name: name, label: (field["displayName"] as? String ?? name).lowercased(), type: field["type"] as? String ?? "", value: field["value"] as? String ?? "")
@@ -181,12 +183,27 @@ private extension Day {
 
 // MARK: Keeping what was found
 
-/// The flights a reserve could be called for. Kept in memory only: the names of colleagues are never written to a file.
+/// The flights a reserve could be called for. The flights are kept on the phone, so they are there at once the next time.
+/// The names of colleagues stay in memory only and are never written to a file.
 @MainActor @Observable final class PossibleFlights {
+    struct Crew {
+        /// Pilots for a pilot, cabin crew for cabin crew.
+        var seats: [Seat]
+        /// RAM names nobody at all on this flight.
+        var isUnknown: Bool
+        var at: Date
+    }
+
     struct Look {
         var flights: [OpenFlight]
-        var crews: [String: [Seat]] = [:]
+        var crews: [String: Crew] = [:]
         var at: Date
+    }
+
+    private struct Kept: Codable {
+        struct List: Codable { var flights: [OpenFlight], at: Date }
+        var forms: [ReportForm]
+        var lists: [String: List]
     }
 
     private(set) var looks: [String: Look] = [:]
@@ -194,44 +211,130 @@ private extension Day {
     /// Where the last look stopped, for the message: 1 the forms, 2 the flights, 3 a crew.
     private(set) var step = 0
     @ObservationIgnored private var forms: [ReportForm] = []
+    @ObservationIgnored private var loading: [String: Task<Void, Error>] = [:]
     @ObservationIgnored private var round = 0
+
+    static let file = "possible.json"
+    /// After this many seconds a list or a crew is asked for again. Until the answer comes, the old one stays on the screen.
+    static let fresh: TimeInterval = 1800
+    /// As many crews at a time as a browser would ask for.
+    static let atOnce = 6
+
+    init() {
+        guard let kept: Kept = Disk.read(Self.file) else { return }
+        forms = kept.forms
+        looks = kept.lists.filter { Now.date.timeIntervalSince($0.value.at) < 2 * 86400 }.mapValues { Look(flights: $0.flights, at: $0.at) }
+    }
 
     static func key(_ duty: Duty) -> String { "\(duty.id) \(duty.start.timeIntervalSince1970) \(duty.end.timeIntervalSince1970)" }
 
     func clear() {
-        (looks, problems, forms) = ([:], [:], [])
+        loading.values.forEach { $0.cancel() }
+        (looks, problems, forms, loading) = ([:], [:], [], [:])
         round += 1
+        Disk.remove(Self.file)
     }
 
-    /// Asks for the flights, then for their crews one after the other. It stops when the page closes.
-    func look(_ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login) async {
+    /// Only the flights, ahead of time, so that the page opens with them. One request every few hours at most.
+    func prepare(_ duty: Duty, _ portal: Portal, _ login: Login) async -> PortalError? {
+        if let at = looks[Self.key(duty)]?.at, Now.date.timeIntervalSince(at) < 6 * 3600 { return nil }
+        do { try await load(duty, portal, login); return nil } catch { return error as? PortalError }
+    }
+
+    /// The flights, then their crews. The crews stop when the page closes.
+    func look(_ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login, now: Date = Now.date) async {
         let key = Self.key(duty), round = self.round
         do {
-            step = 1
-            if Now.date.timeIntervalSince(looks[key]?.at ?? .distantPast) > 1800 {
-                if forms.isEmpty {
-                    let found = try await portal.reportForms(login)
-                    guard round == self.round else { return }
-                    forms = found
-                }
-                step = 2
-                let last = Day(duty.end.addingTimeInterval(Reach.after), .gmt).next
-                let station = duty.steps.first { !$0.from.isEmpty }?.from ?? "CMN"
-                let flights = try await portal.timetable(forms, from: Day(duty.start, .gmt), to: last, at: station, login)
-                guard round == self.round else { return }
-                looks[key] = Look(flights: flights, at: Now.date)
-            }
-            problems[key] = nil
+            if Now.date.timeIntervalSince(looks[key]?.at ?? .distantPast) > Self.fresh { try await load(duty, portal, login) }
+            guard round == self.round, !Task.isCancelled else { return }
             step = 3
-            guard !reach.seat.isEmpty else { return }
-            for flight in reach.flights(looks[key]?.flights ?? [], for: duty, now: Now.date) where looks[key]?.crews[flight.id] == nil {
-                let crew = try await portal.crew(forms, of: flight, login)
-                guard round == self.round, !Task.isCancelled else { return }
-                looks[key]?.crews[flight.id] = reach.colleagues(crew)
-            }
+            if !reach.seat.isEmpty { try await crews(key, duty, reach, portal, login, now) }
+            guard round == self.round, !Task.isCancelled else { return }
+            problems[key] = nil
         } catch {
             guard round == self.round, !Task.isCancelled else { return }
             problems[key] = error as? PortalError ?? .offline
         }
+    }
+
+    /// The page and the look ahead share one request.
+    private func load(_ duty: Duty, _ portal: Portal, _ login: Login) async throws {
+        let key = Self.key(duty)
+        if let running = loading[key] { return try await running.value }
+        let task = Task { try await self.timetable(key, duty, portal, login) }
+        loading[key] = task
+        defer { if loading[key] == task { loading[key] = nil } }
+        try await task.value
+    }
+
+    private func timetable(_ key: String, _ duty: Duty, _ portal: Portal, _ login: Login) async throws {
+        let round = self.round
+        func ask() async throws -> [OpenFlight] {
+            step = 2
+            let last = Day(duty.end.addingTimeInterval(Reach.after), .gmt), station = duty.steps.first { !$0.from.isEmpty }?.from ?? "CMN"
+            return try await portal.timetable(forms, from: Day(duty.start, .gmt), to: last, at: station, login)
+        }
+        func askForForms() async throws {
+            step = 1
+            let found = try await portal.reportForms(login)
+            guard round == self.round else { throw CancellationError() }
+            forms = found
+        }
+        var flights: [OpenFlight]
+        if forms.isEmpty {
+            try await askForForms()
+            flights = try await ask()
+        } else {
+            // RAM may have changed its forms since they were kept.
+            do { flights = try await ask() } catch PortalError.unreadable {
+                try await askForForms()
+                flights = try await ask()
+            }
+        }
+        guard round == self.round else { throw CancellationError() }
+        looks[key] = Look(flights: flights, crews: looks[key]?.crews ?? [:], at: Now.date)
+        Disk.save(Kept(forms: forms, lists: looks.mapValues { Kept.List(flights: $0.flights, at: $0.at) }), Self.file)
+    }
+
+    private func crews(_ key: String, _ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login, _ now: Date) async throws {
+        let round = self.round
+        let known = looks[key]?.crews ?? [:]
+        var left = ArraySlice(reach.flights(looks[key]?.flights ?? [], for: duty, now: now).filter { now.timeIntervalSince(known[$0.id]?.at ?? .distantPast) > Self.fresh })
+        func keep(_ found: [String: [Seat]]) {
+            guard round == self.round, var look = looks[key] else { return }
+            for (id, crew) in found { look.crews[id] = Crew(seats: reach.colleagues(crew), isUnknown: crew.isEmpty, at: now) }
+            looks[key] = look
+        }
+        guard let first = left.popFirst() else { return }
+        if self.forms.isEmpty { self.forms = try await portal.reportForms(login) }
+        let forms = self.forms
+        var problem: PortalError?, found: [String: [Seat]] = [:], running = 0
+        // The first one goes alone: if the session has closed, it signs in again. The others never send the password.
+        do { found[first.id] = try await portal.crew(forms, of: first, login) } catch PortalError.unreadable { problem = .unreadable }
+        keep(found)
+        found = [:]
+        await withTaskGroup(of: (String, Result<[Seat], Error>).self) { group in
+            while true {
+                while running < Self.atOnce, !Task.isCancelled, let flight = left.popFirst() {
+                    running += 1
+                    group.addTask {
+                        do { return (flight.id, .success(try await portal.crew(forms, of: flight, nil))) } catch { return (flight.id, .failure(error)) }
+                    }
+                }
+                guard let (id, answer) = await group.next() else { break }
+                running -= 1
+                switch answer {
+                case .success(let crew): found[id] = crew
+                case .failure(let error):
+                    problem = error as? PortalError ?? .offline
+                    // Without an answer there is no point in asking for the rest.
+                    if problem != .unreadable { left = [] }
+                }
+                // A few at a time, so the page is not drawn again for every single crew.
+                if found.count >= Self.atOnce { keep(found); found = [:] }
+            }
+        }
+        keep(found)
+        if let problem { throw problem }
     }
 }
