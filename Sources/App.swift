@@ -102,10 +102,13 @@ struct RootView: View {
             if !Task.isCancelled { sheet = .watch }
         }
         .task(id: canOfferCard) {
+            NSLog("PAGES may offer the card: \(canOfferCard)")
             guard canOfferCard else { return }
-            repeat { try? await Task.sleep(for: .seconds(1)) } while sheet != nil && !Task.isCancelled
-            if !Task.isCancelled { sheet = .card }
+            repeat { try? await Task.sleep(for: .seconds(1)); NSLog("PAGES waits, open: \(String(describing: sheet))") } while sheet != nil && !Task.isCancelled
+            if !Task.isCancelled { sheet = .card; NSLog("PAGES asks for the card") }
         }
+        .onChange(of: sheet) { old, new in NSLog("PAGES from \(String(describing: old)) to \(String(describing: new))") }
+        .onChange(of: phase) { _, new in NSLog("PAGES phase \(new)") }
         .onChange(of: utc) { Task { await store.spread() } }
         .onOpenURL { _ in
             page = .roster

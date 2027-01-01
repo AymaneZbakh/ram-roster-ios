@@ -101,8 +101,13 @@ class AppCase: XCTestCase {
         sleep(1)
         if let name { picture(name) }
         app.buttons[choice].tap()
-        // iOS may lay "Save Password?" over the page. The first touch then only closes that.
-        for _ in 0..<3 where !phone.buttons["Allow"].waitForExistence(timeout: Self.hasAsked ? 3 : 6) && app.buttons[choice].exists { app.buttons[choice].tap() }
+        // iOS may lay "Save Password?" over the page. The first touch then only closes that. The next page has a "Not now" too,
+        // so a second touch is only for this one.
+        for _ in 0..<3 {
+            if phone.buttons["Allow"].waitForExistence(timeout: Self.hasAsked ? 3 : 6) { break }
+            guard anything("Jeppesen does not tell apps").exists, app.buttons[choice].exists else { break }
+            app.buttons[choice].tap()
+        }
         if !Self.hasAsked || phone.buttons["Allow"].exists { allow("Allow") }
         Self.hasAsked = true
     }
@@ -154,7 +159,8 @@ final class UsingTheAppTests: AppCase {
         XCTAssertLessThan(hours.maxY, first.minY, "The month is not above the roster")
         sleep(1)
         picture("02 roster")
-        // The arrow turns into a check mark, then comes back.
+        // The arrow turns into a check mark, then comes back. iOS's own question would take the touch.
+        notNow()
         app.buttons["Refresh"].tap()
         let done = app.buttons.matching(NSPredicate(format: "value == 'Up to date'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10), "No check mark after a refresh")
