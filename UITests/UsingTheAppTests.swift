@@ -126,10 +126,13 @@ class AppCase: XCTestCase {
 
     /// iOS may offer to save the password, seconds after the sign-in and over any page.
     func notNow() {
-        let question = phone.buttons["Not Now"]
-        guard question.waitForExistence(timeout: 2) else { return }
+        // iOS draws it inside the app's window, other questions in its own.
+        let places = [app.buttons["Not Now"].firstMatch, phone.buttons["Not Now"].firstMatch]
+        let end = Date().addingTimeInterval(3)
+        while !places.contains(where: \.exists), Date() < end { usleep(200_000) }
+        guard let question = places.first(where: \.exists) else { return }
         question.tap()
-        _ = question.waitForNonExistence(timeout: 5)
+        XCTAssertTrue(question.waitForNonExistence(timeout: 10), "The question about the password does not close")
     }
 
     func tab(_ name: String) { (app.tabBars.buttons[name].exists ? app.tabBars.buttons[name] : app.buttons[name].firstMatch).tap() }
