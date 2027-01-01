@@ -182,7 +182,6 @@ struct FaceLock: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .accessibilityHidden(covered)
             .overlay {
                 ZStack {
                     if covered {
@@ -193,6 +192,8 @@ struct FaceLock: ViewModifier {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.base.ignoresSafeArea())
+                        // VoiceOver must not read the page behind it.
+                        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
                         // Covers at once, clears softly.
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     }

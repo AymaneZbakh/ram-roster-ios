@@ -22,7 +22,8 @@ targets:
         CFBundleDisplayName: Roster
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBase
         UIAppFonts: [Montserrat-ExtraBold.ttf, Montserrat-Bold.ttf, Montserrat-SemiBold.ttf, Montserrat-Medium.ttf]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true

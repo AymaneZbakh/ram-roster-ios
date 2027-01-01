@@ -509,11 +509,12 @@ final class UsingTheAppTests: AppCase {
         let pass = app.buttons["boarding pass"]
         for round in ["start", "way back"] {
             sleep(3)
-            XCTAssertFalse(pass.exists, "The roster shows before the face is known")
+            XCTAssertFalse(pass.exists && pass.isHittable, "The roster shows before the face is known")
             picture("32 locked, \(round)")
             portal("face=match")
             let known = Date()
-            XCTAssertTrue(pass.waitForExistence(timeout: 8), "Still locked after the face was recognised")
+            while !(pass.exists && pass.isHittable), Date().timeIntervalSince(known) < 8 { usleep(100_000) }
+            XCTAssertTrue(pass.isHittable, "Still locked after the face was recognised")
             XCTAssertLessThan(Date().timeIntervalSince(known), 5, "Opening took too long")
             sleep(1)
             picture("33 open, \(round)")
