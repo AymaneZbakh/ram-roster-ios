@@ -73,21 +73,21 @@ TIMETABLE = [(700, 5, "05:30", "ORY", 170, "738", CREW), (780, 5, "07:30", "CDG"
              (950, 5, "10:00", "MXP", 180, "E90", CREW), (401, 5, "12:50", "RAK", 50, "738", CREW), (930, 5, "15:45", "GVA", 180, "7M4", []), (834, 5, "15:46", "BRU", 200, "738", CREW)]
 reports = {}
 FORMS = {"reportTemplates": [
-    {"displayName": "Crew on flight", "templateId": "crew-1", "mimeType": "text/html", "parameters": [{"displayName": "Flight Number", "name": "flt", "type": "string", "required": True}, {"displayName": "Date (UTC)", "name": "day", "type": "date", "required": True}]},
-    {"displayName": "Timetable", "templateId": 12, "mimeType": "text/html", "parameters": [{"displayName": n, "name": k, "type": t} for n, k, t in (("From date (UTC)", "a", "date"), ("To date (UTC)", "b", "date"), ("Departure Station", "dep", "string"), ("Arrival Station", "arr", "string"))]}]}
+    {"displayName": "Crew on flight", "templateId": "report_sources.crew_on_flight_crewaccess", "mimeType": "text/html", "parameters": [{"displayName": "Flight Number", "name": "flight", "type": "integer", "required": True}, {"displayName": "Date (UTC)", "name": "date", "type": "date", "required": True}]},
+    {"displayName": "Timetable", "templateId": "report_sources.flightlist_leg_crewaccess", "mimeType": "text/html", "parameters": [{"displayName": n, "name": k, "type": t} for n, k, t in (("From date (UTC)", "from_date", "date"), ("To date (UTC)", "to_date", "date"), ("Departure Station", "dep", ""), ("Arrival Station", "arr", ""))]}]}
 
 def write_report(form):
     """The same tables as the real reports, or nothing if the form is not filled the way the real page does."""
-    values = {p["name"]: p["value"] for p in form["parameters"] if p["type"]["type"] in ("date", "string")}
+    values = {p["name"]: p["value"] for p in form["parameters"] if p["type"]["type"] in ("date", "integer", "")}
     row = lambda *cells: "<tr>" + "".join(f"<td><span>{c or '&nbsp;'}</span></td>\n" for c in cells) + "</tr>"
     stamp = lambda t: t.strftime("%d%b%Y %H:%M")
-    if form["templateId"] == 12:
-        days = [datetime.strptime(values[k], "%Y%m%d").replace(tzinfo=timezone.utc) for k in "ab"]
+    if form["templateId"] == "report_sources.flightlist_leg_crewaccess":
+        days = [datetime.strptime(values[k], "%Y%m%d").replace(tzinfo=timezone.utc) for k in ("from_date", "to_date")]
         lines = [row(n, "", stamp(at(d, t)), "CMN", to, stamp(at(d, t) + timedelta(minutes=m)), "AT", plane) for n, d, t, to, m, plane, _ in TIMETABLE if days[0] <= at(d, t) < days[1] + timedelta(days=1) and values["dep"] == "CMN" and values["arr"] == ""]
         return page("<h1>Timetable</h1><table><tr>" + "".join(f"<th>{h}</th>" for h in ("Flight", "Suffix", "STD (UTC)", "Dep", "Arr", "STA (UTC)", "Carrier", "A/C")) + "</tr>" + "".join(lines) + "</table>")
-    people = next(p for n, d, *_, p in TIMETABLE if str(n) == values["flt"] and at(d, "00:00").strftime("%Y%m%d") == values["day"])
+    people = next(p for n, d, *_, p in TIMETABLE if str(n) == values["flight"] and at(d, "00:00").strftime("%Y%m%d") == values["date"])
     lines = [row(f"{i:02}", p, f"{s} {g}, {id_}") + row("", "AT1/19DEC2026") for i, (id_, g, s, p) in enumerate(people, 1)]
-    return page(f"<table><tr><td>Crew On Flight</td></tr></table><p>Crew on AT{values['flt']}</p><table>{row('Operating')}{''.join(lines)}{row('Positioning')}{row('01', 'CDB', 'SEFRIOUI RACHID, 7099')}</table>")
+    return page(f"<table><tr><td>Crew On Flight</td></tr></table><p>Crew on AT{values['flight']}</p><table>{row('Operating')}{''.join(lines)}{row('Positioning')}{row('01', 'CDB', 'SEFRIOUI RACHID, 7099')}</table>")
 
 page = lambda form, extra="": f"<html><body {extra}>{form}</body></html>"
 relay = lambda url, name: page(f'<FORM METHOD="POST" ACTION="{url}"><INPUT TYPE="HIDDEN" NAME="{name}" VALUE="a+b/&#61;"><INPUT TYPE="HIDDEN" NAME="RelayState" VALUE="r"></FORM>', 'onload="document.forms[0].submit()"')
@@ -124,17 +124,20 @@ class Portal(Handler):
         if state["mode"] == "down": return self.answer("maintenance", status=503)
         if not self.signed_in(): return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
         self.answer(json.dumps({"entity": {"crewId": 4242, "activities": []}} if state["mode"] == "empty" else roster()), "application/json")
-    def signed_in(self): return (self.headers.get("Cookie") or "").removeprefix("S=").split(";")[0] in sessions
+    def cookies(self): return dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
+    def signed_in(self): return self.cookies().get("S") in sessions
     def do_POST(self):
         if self.path == "/access/rs/reportmanager/v1/generatereports":
             form, id_ = json.loads(self.rfile.read(int(self.headers["Content-Length"]))), uuid.uuid4().hex
             if not self.signed_in(): return self.answer(relay(LOGIN + "/adfs/ls/", "SAMLRequest"))
+            # The real portal does the same: a form must bring back the code given out at sign-in.
+            if self.headers.get("X-XSRF-TOKEN") != self.cookies().get("XSRF-TOKEN"): return self.answer("Forbidden CSRF", status=403)
             reports[id_] = write_report(form)
             return self.answer(json.dumps({"uri": f"{PORTAL}/access/rs/reports/{id_}", "mimeType": "text/html"}), "application/json")
         fields, id_ = self.body(), uuid.uuid4().hex
         if fields.get("SAMLResponse") != "a+b/=": return self.answer("bad relay", status=400)
         sessions.add(id_)
-        self.answer("", status=302, Location="/home", Set_Cookie=f"S={id_}; path=/; httponly")
+        self.answer("", status=302, Location="/home", Set_Cookie=f"S={id_}; path=/; httponly", Set_cookie=f"XSRF-TOKEN={uuid.uuid4().hex}; path=/")
 
 class Login(Handler):
     def do_POST(self):

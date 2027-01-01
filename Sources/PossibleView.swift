@@ -52,7 +52,7 @@ struct PossibleView: View {
         switch problem {
         case .offline, .slow: "No answer from RAM. Check your connection."
         case .needsYou, .signedOut, .refused: "RAM asks you to sign in again. Refresh your roster first."
-        default: "RAM's reports could not be read."
+        default: "RAM's reports could not be read (step \(store.possible.step) of 3)."
         }
     }
 

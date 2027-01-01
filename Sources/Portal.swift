@@ -206,11 +206,17 @@ final class Portal: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 
     /// A closed session answers with a web page instead. Then the app signs in once and asks again.
     private func json(_ request: URLRequest, _ login: Login?) async throws -> [String: Any] {
-        var asked = request
-        asked.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        asked.setValue("application/json", forHTTPHeaderField: "Accept")
-        let call = asked
-        func ask() async throws -> [String: Any]? { try JSONSerialization.jsonObject(with: Data(await load(call).body.utf8)) as? [String: Any] }
+        func ask() async throws -> [String: Any]? {
+            var call = request
+            call.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            call.setValue("application/json", forHTTPHeaderField: "Accept")
+            if call.httpMethod == "POST" {
+                // The portal gives this code out at sign-in and refuses a form that does not bring it back. Its own page does the same.
+                if code == nil { _ = try await load(URLRequest(url: URL(string: "/access/rs/portal/userdata", relativeTo: site.roster)!.absoluteURL)) }
+                call.setValue(code, forHTTPHeaderField: "X-XSRF-TOKEN")
+            }
+            return try JSONSerialization.jsonObject(with: Data(await load(call).body.utf8)) as? [String: Any]
+        }
         func answer() async throws -> [String: Any]? {
             do { return try await ask() } catch let error as PortalError { throw error } catch { return nil }
         }
@@ -219,6 +225,8 @@ final class Portal: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         guard let json = try await answer() else { throw PortalError.unreadable }
         return json
     }
+
+    private var code: String? { cookies.cookies(for: site.roster)?.first { $0.name == "XSRF-TOKEN" }?.value }
 
     private func rosterPage() async throws -> (url: URL, body: String) { try await load(URLRequest(url: site.roster)) }
 

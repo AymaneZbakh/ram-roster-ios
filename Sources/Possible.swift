@@ -191,6 +191,8 @@ private extension Day {
 
     private(set) var looks: [String: Look] = [:]
     private(set) var problems: [String: PortalError] = [:]
+    /// Where the last look stopped, for the message: 1 the forms, 2 the flights, 3 a crew.
+    private(set) var step = 0
     @ObservationIgnored private var forms: [ReportForm] = []
     @ObservationIgnored private var round = 0
 
@@ -205,12 +207,14 @@ private extension Day {
     func look(_ duty: Duty, _ reach: Reach, _ portal: Portal, _ login: Login) async {
         let key = Self.key(duty), round = self.round
         do {
+            step = 1
             if Now.date.timeIntervalSince(looks[key]?.at ?? .distantPast) > 1800 {
                 if forms.isEmpty {
                     let found = try await portal.reportForms(login)
                     guard round == self.round else { return }
                     forms = found
                 }
+                step = 2
                 let last = Day(duty.end.addingTimeInterval(Reach.after), .gmt).next
                 let station = duty.steps.first { !$0.from.isEmpty }?.from ?? "CMN"
                 let flights = try await portal.timetable(forms, from: Day(duty.start, .gmt), to: last, at: station, login)
@@ -218,6 +222,7 @@ private extension Day {
                 looks[key] = Look(flights: flights, at: Now.date)
             }
             problems[key] = nil
+            step = 3
             guard !reach.seat.isEmpty else { return }
             for flight in reach.flights(looks[key]?.flights ?? [], for: duty, now: Now.date) where looks[key]?.crews[flight.id] == nil {
                 let crew = try await portal.crew(forms, of: flight, login)
