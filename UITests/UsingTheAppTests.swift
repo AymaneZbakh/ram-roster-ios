@@ -112,8 +112,13 @@ class AppCase: XCTestCase {
         Self.hasAsked = true
     }
 
-    /// iOS may offer to save the password.
-    func notNow() { if phone.buttons["Not Now"].waitForExistence(timeout: 2) { phone.buttons["Not Now"].tap() } }
+    /// iOS may offer to save the password, seconds after the sign-in and over any page.
+    func notNow() {
+        let question = phone.buttons["Not Now"]
+        guard question.waitForExistence(timeout: 2) else { return }
+        question.tap()
+        _ = question.waitForNonExistence(timeout: 5)
+    }
 
     func tab(_ name: String) { (app.tabBars.buttons[name].exists ? app.tabBars.buttons[name] : app.buttons[name].firstMatch).tap() }
 
@@ -295,8 +300,8 @@ final class UsingTheAppTests: AppCase {
         see("Your contact card", 30)
         for words in ["Sami Testeur", "sami@example.com", "Only people on the same duty as you"] { see(words) }
         XCTAssertEqual(app.textFields.matching(NSPredicate(format: "value CONTAINS 'Sami' OR value CONTAINS 'example.com'")).count, 0)
-        notNow()
         let phone = app.textFields["Phone"]
+        for _ in 0..<5 where !phone.isHittable { notNow() }
         phone.tap()
         phone.typeText("06000")
         press("Save my card")
