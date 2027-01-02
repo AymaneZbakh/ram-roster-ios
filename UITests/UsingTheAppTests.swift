@@ -332,8 +332,14 @@ final class UsingTheAppTests: AppCase {
         XCTAssertTrue(refresh.waitForExistence(timeout: 20))
         for _ in 0..<4 where !refresh.isHittable { app.swipeDown(velocity: .slow) }
         let before = portal("mode=ok")["reports"] as? Int ?? 0
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'AT 780'")).firstMatch, place = first.frame.minY
         refresh.tap()
-        sleep(4)
+        // While the arrow turns, then with the check mark, then at rest: the flights below stay where they are.
+        for n in 1...4 {
+            XCTAssertEqual(first.frame.minY, place, accuracy: 0.5, "The flights moved")
+            if n == 1 { picture("29e reserve, refreshing") }
+            sleep(1)
+        }
         XCTAssertEqual(portal("mode=ok")["reports"] as? Int, before + 5, "One timetable and four crews")
         let friend = anything("Hicham Sefrioui"), title = app.staticTexts["Possible flights"]
         XCTAssertLessThan(friend.frame.minY, title.frame.minY, "The people on reserve come first")

@@ -23,10 +23,14 @@ struct PossibleView: View {
         let flights = canMiss && onlyMissing ? all.filter { look?.crews[$0.id].map(reach.misses) ?? false } : all
         VStack(alignment: .leading, spacing: 0) {
             Heading(title: "Possible flights", note: reach.words.isEmpty ? "" : "For you: \(reach.words)") {
+                // Only the room for the icon. The icon lies over the line, so whatever it shows, nothing below moves.
+                Color.clear.frame(width: 44, height: 1)
+            }
+            .overlay(alignment: .bottomTrailing) {
                 Button { taps += 1 } label: {
                     RefreshIcon(busy: asking, mark: mark).frame(width: 21, height: 21).frame(width: 44, height: 44).contentShape(Circle())
                 }
-                .buttonStyle(.plain).disabled(asking).padding(.vertical, -12)
+                .buttonStyle(.plain).allowsHitTesting(!asking).padding(.bottom, 2)
                 .accessibilityLabel(asking ? "Refreshing flights" : "Refresh flights")
                 .accessibilityValue(mark == .check ? "Up to date" : mark == .cross ? "Not refreshed" : "")
             }
