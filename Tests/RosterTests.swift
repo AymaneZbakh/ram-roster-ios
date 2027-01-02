@@ -764,6 +764,12 @@ final class PortalTests: XCTestCase {
         asked = try await reports()
         XCTAssertEqual(asked, 15)
 
+        // The clock of the phone was set back in the meantime: what seems to come from the future is asked for again too.
+        let earlier = PossibleFlights { before.addingTimeInterval(-600) }
+        await earlier.look(reserve, reach, portal, login)
+        asked = try await reports()
+        XCTAssertEqual(asked, 20)
+
         // Once the last flight can have left, no name stays on the phone.
         let file = URL.applicationSupportDirectory.appending(path: "Roster/\(PossibleFlights.file)")
         XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).lowercased().contains("chraibi"))

@@ -248,7 +248,9 @@ private extension Day {
 
     private func isOld(_ at: Date?, after seconds: TimeInterval = PossibleFlights.fresh) -> Bool {
         guard let at else { return true }
-        return at < opened || clock().timeIntervalSince(at) > seconds
+        // Later than now: the clock of the phone was set back.
+        let now = clock()
+        return at < opened || at > now || now.timeIntervalSince(at) > seconds
     }
 
     static func key(_ duty: Duty) -> String { "\(duty.id) \(duty.start.timeIntervalSince1970) \(duty.end.timeIntervalSince1970)" }
