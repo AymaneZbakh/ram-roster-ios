@@ -320,7 +320,7 @@ final class UsingTheAppTests: AppCase {
         XCTAssertFalse(anything("Bennis Nadia").exists, "A pilot does not see the cabin crew here")
         sleep(1)
         picture("29b reserve, flight open")
-        see("2 FOs, maybe training")
+        XCTAssertFalse(anything("maybe training").exists)
         for _ in 0..<4 where !app.buttons["Without FO"].isHittable { app.swipeDown(velocity: .slow) }
         app.buttons["Without FO"].tap()
         see("CMN → RAK")

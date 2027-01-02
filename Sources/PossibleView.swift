@@ -102,7 +102,6 @@ struct PossibleView: View {
 
     private func line(_ flight: OpenFlight, _ crew: PossibleFlights.Crew?, _ reach: Reach) -> some View {
         let isOpen = open == flight.id, people = crew?.seats ?? []
-        let isTraining = !reach.isCabin && people.filter { $0.mate.role == "FO" }.count > 1
         return VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeOut(duration: 0.25)) { open = isOpen ? nil : flight.id } } label: {
                 HStack(alignment: .top, spacing: 12) {
@@ -111,7 +110,6 @@ struct PossibleView: View {
                         Text("\(flight.from) → \(flight.to)").fontWeight(.semibold)
                         Text("\(flight.carrier) \(flight.number), \(flight.aircraft), lands \(times.time(flight.end))").font(.footnote).foregroundStyle(.secondary)
                         if !isOpen, let crew { summary(crew, reach) }
-                        if isTraining { Badge(text: "2 FOs, maybe training").padding(.top, 2) }
                     }
                     Spacer(minLength: 0)
                     if !people.isEmpty {
